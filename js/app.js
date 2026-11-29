@@ -2,14 +2,14 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=37';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=37';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake } from './alerts.js?v=37';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=37';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=37';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=37';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=37';
-import { cardModel, drawCard } from './card.js?v=37';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=38';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=38';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=38';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=38';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=38';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=38';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=38';
+import { cardModel, drawCard } from './card.js?v=38';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -505,7 +505,7 @@ function standout(all) {
   if (isToday()) for (const g of all) {
     if (g.state !== 'in') continue;
     const name = `${g.away.name} at ${g.home.name}`, sig = signalsOf(g).find((x) => x.market === 'total' && onNow(g, x));
-    if (sig) { const run = runOf(g, sig.side), q = signalNow(sig, nowRow(g)); on.push({ id: g.id, sid: `${g.id}|total|${sig.side}|${sig.at}`, name, dev: run.dev, min: Math.floor(run.sec / 60), call: `${sig.side} ${f1(q.line)}`, price: q.quoted ? `${q.price > 0 ? '+' : '−'}${Math.abs(Math.round(q.price))}` : '', slip: slipWords(g, sig, q), where: `${clockText(g)}, ${g.away.pts}–${g.home.pts}` }); continue; }
+    if (sig) { const run = runOf(g, sig.side), q = signalNow(sig, nowRow(g)); on.push({ id: g.id, side: sig.side, sid: `${g.id}|total|${sig.side}|${sig.at}`, name, dev: run.dev, min: Math.floor(run.sec / 60), call: `${sig.side} ${f1(q.line)}`, price: q.quoted ? `${q.price > 0 ? '+' : '−'}${Math.abs(Math.round(q.price))}` : '', slip: slipWords(g, sig, q), where: `${clockText(g)}, ${g.away.pts}–${g.home.pts}` }); continue; }
     const st = standing(g), dev = devNow(g);
     if (st && st.fresh && st.eligible && !st.stalled && dev != null) rest.push({ id: g.id, name, dev: Math.abs(dev), side: dev > 0 ? 'over' : 'under' });
   }
@@ -1587,13 +1587,46 @@ function checkAlerts() {
   if (!AL.prefs.on) return;
   if (news.length) {
     play(AL.prefs.sound); buzz();
-    for (const x of news) notify(`${x.call}${x.price ? ` at ${x.price}` : ''}: ${x.name}`, `${x.where}. The sportsbook’s total is ${x.dev.toFixed(1)} deviations from fair and has held ${plural(x.min, 'minute')}.${x.slip}`, gameHash(x.id, 'total'), x.sid);
+    for (const x of news) notify(`${x.call}${x.price ? ` at ${x.price}` : ''}: ${x.name}`, `${x.where}. The sportsbook’s total is ${x.dev.toFixed(1)} deviations from fair and has held ${plural(x.min, 'minute')}.${x.slip}`, gameHash(x.id, 'total'), `${S.date}|${x.id}|total|${x.side}`);
   } else if (done.length && AL.prefs.results) {
     const won = done.filter((x) => x.result === 'Won').length;
     play(won ? WIN_SOUND : LOSS_SOUND);
     for (const x of done) notify(`${x.result}: ${x.text}`, `Final total ${x.final}.`, gameHash(x.id, 'total'), x.key);
   }
 }
+
+/**
+ * Push to a locked phone. Shown to a reader who has the site on their Home Screen, or who opened it with ?push=1;
+ * enrolment is by hand for now, so it is not offered to every visitor. The alert itself is sent by the recorder's
+ * workflow to the phones on its list.
+ */
+const PUSH = { key: (SITE.push && SITE.push.key) || '', now: null, why: '', busy: false,
+  wanted: (() => { try { const q = new URLSearchParams(location.search).get('push'); if (q === '1' || q === '0') localStorage.setItem('csl.push', q); return localStorage.getItem('csl.push') === '1'; } catch { return false; } })() };
+async function refreshPush() { PUSH.now = await pushState(PUSH.key); renderPush(); }
+function renderPush() {
+  const box = $('#push-box'), st = PUSH.now ? PUSH.now.state : 'off', show = !!PUSH.key && (isInstalled() || PUSH.wanted || st === 'on' || st === 'install') && st !== 'off';
+  box.hidden = !show;
+  if (!show) return;
+  const words = {
+    install: 'On an iPhone, push comes from the app on your Home Screen. Three steps:',
+    unsupported: 'This browser cannot receive push.',
+    blocked: 'Notifications are blocked for The Price of Pace in this phone’s settings. Allow them there, then come back.',
+    ready: 'One tap, then allow notifications. A signal then reaches this phone as it is logged, with the call, the price and how far the price can slip.',
+    on: 'Push is switched on here. Last step: copy this phone’s code and send it in, so the phone is added to the list. A test alert arrives when it is.',
+  };
+  $('#push-status').textContent = PUSH.why || words[st] || '';
+  $('#push-steps').hidden = st !== 'install';
+  $('#push-on').hidden = st !== 'ready'; $('#push-on').disabled = PUSH.busy;
+  $('#push-copy').hidden = st !== 'on'; $('#push-off').hidden = st !== 'on';
+  $('#push-code').hidden = st !== 'on'; $('#push-code').value = st === 'on' ? PUSH.now.code : '';
+}
+$('#push-on').addEventListener('click', async () => { PUSH.busy = true; PUSH.why = ''; renderPush(); const r = await pushOn(PUSH.key); PUSH.busy = false; PUSH.why = r.why || ''; PUSH.now = r.state === 'on' ? r : await pushState(PUSH.key); renderPush(); });
+$('#push-off').addEventListener('click', async () => { await pushOff(); PUSH.why = ''; await refreshPush(); });
+$('#push-copy').addEventListener('click', async () => {
+  const code = $('#push-code'), btn = $('#push-copy');
+  try { await navigator.clipboard.writeText(code.value); } catch { code.focus(); code.select(); try { document.execCommand('copy'); } catch { /* the reader can copy it by hand */ } }
+  btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy this phone’s code'; }, 2000);
+});
 
 /** The alerts button and its panel. */
 function renderAlerts() {
@@ -1609,8 +1642,9 @@ function renderAlerts() {
   $('#alerts-awake-row').hidden = !canStayAwake();
   const note = notifyState(), sound = audioReady() ? `A new signal plays the ${SOUNDS[p.sound].toLowerCase()}` : 'Sound is waiting for one tap anywhere on the page, which is how browsers allow it';
   $('#alerts-status').textContent = !p.on ? 'Off.' : `On. ${sound}${navigator.vibrate && COARSE ? ', buzzes the phone' : ''}${note === 'granted' ? ' and posts a notification you can tap to open the game.' : note === 'denied' ? '. Notifications are blocked for this site in the browser’s settings, so there is no banner.' : note === 'unsupported' ? '. This browser does not offer notifications to a page in a tab.' : '.'}`;
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  $('#alerts-phone').textContent = `A browser only runs this page while it is open, so the alert works with the page in front${COARSE ? ' and the screen awake, and not with the phone locked' : ' or in a background tab'}.${ios && note === 'unsupported' ? ' On an iPhone, add the site to the Home Screen (Share, then Add to Home Screen) and open it from there to get the banner as well as the sound.' : ''}`;
+  const ios = isIOS();
+  renderPush();
+  $('#alerts-phone').textContent = `A browser only runs this page while it is open, so the alert works with the page in front${COARSE ? ' and the screen awake, and not with the phone locked' : ' or in a background tab'}.${ios && note === 'unsupported' ? ' For alerts on a locked iPhone, add the site to the Home Screen (Share, then Add to Home Screen), open it from there and tap Alerts.' : ''}`;
 }
 
 async function alertsOn() {
@@ -1621,7 +1655,7 @@ async function alertsOn() {
   play(AL.prefs.sound);
   renderAlerts();
 }
-$('#alerts-btn').addEventListener('click', () => { if (!AL.prefs.on) alertsOn(); else { AL.open = !AL.open; audio(); renderAlerts(); } });
+$('#alerts-btn').addEventListener('click', () => { refreshPush(); if (!AL.prefs.on) alertsOn(); else { AL.open = !AL.open; audio(); renderAlerts(); } });
 $('#alerts-done').addEventListener('click', () => { AL.open = false; renderAlerts(); });
 $('#alerts-off').addEventListener('click', () => { AL.prefs.on = false; AL.open = false; keepPrefs(); keepAwake(false); renderAlerts(); });
 $('#alerts-results').addEventListener('change', (e) => { AL.prefs.results = e.target.checked; keepPrefs(); });
@@ -1694,7 +1728,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 (async () => {
-  try { S.model = createModel(await getJSON('model.json?v=37')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=38')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   await applyRoute();

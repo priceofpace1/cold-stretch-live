@@ -44,3 +44,21 @@ test('the worker caches nothing and answers no requests', () => {
   assert.doesNotMatch(sw, /addEventListener\('fetch'|caches\./);
   assert.match(sw, /notificationclick/);
 });
+
+test('a phone’s code carries its push address and keys and nothing else, and the sender can read it', async () => {
+  const { codeOf, sameKey } = await import('../js/alerts.js');
+  const sub = { toJSON: () => ({ endpoint: 'https://web.push.apple.com/QABC', expirationTime: null, keys: { p256dh: 'pp-_', auth: 'aa' } }) };
+  const code = codeOf(sub);
+  assert.match(code, /^[A-Za-z0-9_-]+$/);
+  assert.deepEqual(JSON.parse(Buffer.from(code, 'base64url').toString()), { endpoint: 'https://web.push.apple.com/QABC', keys: { p256dh: 'pp-_', auth: 'aa' } });
+  const key = 'BMG0boGaKdhlokzr8NodJXRVoYoXFV3-p0uRCBeE0evLU9w3O885mt95FyrHK94wgR2fYK9-qgcwz3hMKxfvAYU', raw = Buffer.from(key, 'base64url');
+  assert.equal(raw.length, 65);
+  assert.equal(sameKey({ options: { applicationServerKey: raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) } }, key), true);
+  assert.equal(sameKey({ options: { applicationServerKey: new Uint8Array(65).buffer } }, key), false);
+});
+test('the site ships the public half of the alert key, and the worker shows what is pushed', async () => {
+  const { SITE } = await import('../js/site.js');
+  assert.equal(Buffer.from(SITE.push.key, 'base64url').length, 65);
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.match(sw, /addEventListener\('push'/); assert.match(sw, /showNotification/);
+});

@@ -144,3 +144,50 @@ export async function keepAwake(on) {
   } catch { lock = null; return false; }
 }
 export const canStayAwake = () => typeof navigator !== 'undefined' && 'wakeLock' in navigator;
+
+/* ---------- push to a locked phone ---------- */
+const bytesOf = (b64) => { const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64.length % 4)) % 4)); return Uint8Array.from(s, (c) => c.charCodeAt(0)); };
+const b64url = (s) => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** A subscription as the one-line code a reader sends to be enrolled: its address and keys, nothing else. */
+export function codeOf(sub) {
+  const j = typeof sub.toJSON === 'function' ? sub.toJSON() : sub;
+  return b64url(JSON.stringify({ endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } }));
+}
+/** Whether a subscription was made for this key. A phone subscribed to an older key has to subscribe again. */
+export function sameKey(sub, key) {
+  try { const k = sub.options && sub.options.applicationServerKey; if (!k) return true; return b64url(String.fromCharCode(...new Uint8Array(k))) === key; } catch { return true; }
+}
+/** An iPhone or iPad only offers push to a site opened from the Home Screen. */
+export const isIOS = () => typeof navigator !== 'undefined' && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+export const isInstalled = () => typeof window !== 'undefined' && ((window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true);
+/**
+ * Where push stands on this device: 'off' (no key configured), 'install' (an iPhone that has to open the site from its
+ * Home Screen first), 'unsupported', 'ready' (can be turned on), 'blocked' (notifications refused in settings) or
+ * 'on', with the device's code.
+ */
+export async function pushState(key) {
+  if (!key) return { state: 'off' };
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator) || typeof PushManager === 'undefined' || !canNotify()) return { state: isIOS() && !isInstalled() ? 'install' : 'unsupported' };
+  if (Notification.permission === 'denied') return { state: 'blocked' };
+  try {
+    const r = await navigator.serviceWorker.getRegistration(), sub = r ? await r.pushManager.getSubscription() : null;
+    return sub && sameKey(sub, key) && Notification.permission === 'granted' ? { state: 'on', code: codeOf(sub) } : { state: 'ready' };
+  } catch { return { state: 'ready' }; }
+}
+/** Turns push on for this device. Must be called from a tap. Returns the same shape as pushState, with `why` when it fails. */
+export async function pushOn(key) {
+  try {
+    const perm = await askNotify();
+    if (perm !== 'granted') return { state: perm === 'denied' ? 'blocked' : 'ready', why: 'Notifications were not allowed.' };
+    await worker();
+    const r = await navigator.serviceWorker.ready;
+    let sub = await r.pushManager.getSubscription();
+    if (sub && !sameKey(sub, key)) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesOf(key) });
+    return { state: 'on', code: codeOf(sub) };
+  } catch (e) { return { state: 'ready', why: `This device would not subscribe (${String((e && e.message) || e).slice(0, 80)}).` }; }
+}
+export async function pushOff() {
+  try { const r = await navigator.serviceWorker.getRegistration(), sub = r ? await r.pushManager.getSubscription() : null; if (sub) await sub.unsubscribe(); } catch { /* nothing to drop */ }
+  return { state: 'ready' };
+}

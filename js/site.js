@@ -29,6 +29,9 @@ export const SITE = {
   // Invite link to the alerts channel (a Discord invite, for example), drawn as a button beside the headline.
   // Empty url: no button is drawn.
   alerts: { label: 'Get alerts', url: '' },
+  // Push to a locked phone. `key` is the public half of the key the recorder's workflow signs alerts with; a phone
+  // subscribes to it. The private half lives only in that workflow's cache. Empty switches push off everywhere.
+  push: { key: 'BMG0boGaKdhlokzr8NodJXRVoYoXFV3-p0uRCBeE0evLU9w3O885mt95FyrHK94wgR2fYK9-qgcwz3hMKxfvAYU' },
 
   // Where the bet button on an open signal can send a reader. Each browser remembers its reader's choice.
   // `book` uses the link the odds feed carries for the exact live total; `hosts` lists where such a link may lead.

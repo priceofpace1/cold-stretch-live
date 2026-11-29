@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=37">
+<link rel="stylesheet" href="css/app.css?v=38">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -63,6 +63,13 @@
       </div>
     </div>
     <section class="alerts" id="alerts-panel" aria-label="Alerts in this browser" hidden>
+      <div class="push-box" id="push-box" hidden>
+        <h2>Push to this phone, even when it is locked</h2>
+        <p class="note" id="push-status" aria-live="polite"></p>
+        <ol class="push-steps" id="push-steps" hidden><li>In Safari, tap the Share button.</li><li>Choose Add to Home Screen.</li><li>Open The Price of Pace from the Home Screen, tap Alerts, and turn on push.</li></ol>
+        <p class="alerts-actions"><button type="button" class="key is-primary" id="push-on" hidden>Turn on push</button><button type="button" class="key is-primary" id="push-copy" hidden>Copy this phone’s code</button><button type="button" class="key" id="push-off" hidden>Turn push off</button></p>
+        <textarea class="push-code" id="push-code" readonly rows="3" aria-label="This phone’s code" hidden></textarea>
+      </div>
       <h2>Alerts in this browser</h2>
       <p class="note" id="alerts-status" aria-live="polite"></p>
       <div class="alerts-row"><span class="alerts-l">When a signal fires</span><span class="tabs" id="alerts-sounds" role="group" aria-label="Sound for a new signal"></span></div>
@@ -449,7 +456,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=37"></script>
+<script type="module" src="js/app.js?v=38"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

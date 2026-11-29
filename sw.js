@@ -1,5 +1,5 @@
-// The Price of Pace: a worker with one job. Phones only let a worker post a notification, so the page hands its
-// signal alerts to this one, and a tap on an alert opens the game. It caches nothing and answers no requests.
+// The Price of Pace: a worker with one job, alerts. It shows a signal alert when one is pushed to this phone, posts the
+// alerts the open page hands it, and opens the game when one is tapped. It caches nothing and answers no requests.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('notificationclick', (e) => {
@@ -9,4 +9,11 @@ self.addEventListener('notificationclick', (e) => {
     for (const c of list) if ('focus' in c) { c.postMessage({ go: url }); return c.focus(); }
     return self.clients.openWindow(`./${url}`);
   }));
+});
+// A push from the recorder: the alert, already written. A phone must always be shown something for a push, so a
+// payload that cannot be read still raises a plain notice.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = {}; }
+  e.waitUntil(self.registration.showNotification(d.title || 'The Price of Pace: a signal fired', { body: d.body || 'Open the board for the call.', tag: d.tag || 'signal', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: typeof d.url === 'string' && d.url.startsWith('#/') ? d.url : '#/board' } }));
 });

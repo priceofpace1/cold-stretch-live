@@ -772,3 +772,8 @@ figure { margin: 0; }
 .slip { font-weight: 600; color: var(--ink); }
 #line-figs { border-top: 1px solid var(--ink); }
 #line-figs dd.sub { font-size: 14px; font-weight: 400; color: var(--faint); }
+
+/* release 38: push to a locked phone */
+.push-box { display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; margin-bottom: 4px; border-bottom: 1px solid var(--ink); }
+.push-steps { margin: 0; padding-left: 22px; font-size: 14.5px; line-height: 1.6; }
+.push-code { width: 100%; font: 12px/1.4 var(--sans); color: var(--faint); border: 1px solid var(--rule); border-radius: 0; padding: 8px; resize: none; word-break: break-all; background: var(--band); }
