@@ -4,11 +4,20 @@
     {
       "id": "device-1",
       "added": "2026-11-29",
-      "new": true,
       "endpoint": "https://web.push.apple.com/QKX01_bxw8kOGWrGDkote4g8bwQBjpykZi6cTWcVES4ULV_QKZtGUe2B2QxymcwuQUWYi5AuRMQxQArk6s9KKWOgnF6sjGEFqPT7aMFU6Qa8tGOaq88_azJCxw8BBmanZ1Temh2BEaiQJg_wvNmxplSrdLfQy3TVDKqFN6xysAU",
       "keys": {
         "p256dh": "BJdV8jxyV7GHV65Go3LtXlMiG1nzuvbeFZBYtIqPhAakgWyVRxFdANSRN2ag9Lgw7ljTyeD_PBLPFgMlg_HD5SI",
         "auth": "8WrxAm-wzqRVoCVMs_h96g"
+      }
+    },
+    {
+      "id": "device-2",
+      "added": "2026-11-29",
+      "new": true,
+      "endpoint": "https://web.push.apple.com/QHOoQqEs8Y9cZOMSD2ckmF7a1RwZzrSrPEE99FmXTHbkmfOOF8dbBgVfREtIA7nJaRD4hakqr0fRN8DuCbMLjZqVLkjRYgAiRBboZUZjrNowPFXmyDofk-43UwcAkFNK47RbRoI6X7U5KWd4A5DBNgimVsw8pE0In_mUhk5zjeo",
+      "keys": {
+        "p256dh": "BMZIrc4nTrZ93DExzLT9WwXCqeDu3ekVZttZ4f9ApxL4TbE3w7difZu0OdiNCEA6fwsnVe7zd5JYd_nt3GD1O1U",
+        "auth": "dd3HnIg45wbg_AgFh9Nmkg"
       }
     }
   ]
