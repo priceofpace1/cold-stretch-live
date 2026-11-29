@@ -1,0 +1,4 @@
+{
+  "about": "Phones enrolled for signal alerts. Each entry is the address and keys a phone's own push service issued; they are useless without the signing key, which lives only in the workflow cache.",
+  "devices": []
+}

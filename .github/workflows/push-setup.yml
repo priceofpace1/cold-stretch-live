@@ -1,0 +1,48 @@
+name: alerts key
+
+# Makes the key that signs signal alerts, once, and keeps it in the workflow cache. The private half is never printed
+# and never committed. The public half, which a phone needs in order to subscribe, is published on the push-key branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/push-setup.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: push-key
+  cancel-in-progress: false
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for the key
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .push
+          key: push-key-v1
+      - name: Make it if there is none
+        run: |
+          python3 -m pip install --quiet --break-system-packages "pywebpush==2.5.0"
+          python3 push/send.py --key .push --make-key > public.txt
+          test "$(wc -c < public.txt)" -ge 80
+      - name: Keep it
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .push
+          key: push-key-v1
+      - name: Publish the public half
+        run: |
+          git config --global user.name "cbb-recorder"
+          git config --global user.email "actions@users.noreply.github.com"
+          REMOTE="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          mkdir keyout && cd keyout && git init -q -b push-key
+          printf '{"publicKey":"%s"}\n' "$(cat ../public.txt)" > key.json
+          git add key.json && git commit -q -m "alert key: public half" && git push -q -f "$REMOTE" push-key

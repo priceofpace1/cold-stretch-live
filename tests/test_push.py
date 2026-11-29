@@ -1,0 +1,71 @@
+"""The alert sender: what an alert says, which addresses it will post to, and that a push really is signed and
+encrypted the way a phone's push service expects (checked against a stand-in service on this machine)."""
+import base64, http.server, json, os, sys, tempfile, threading, unittest
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'push'))
+import send  # noqa: E402
+
+ROW = dict(id='401923306|total|Under', date='20261129', game='401923306', matchup='Niagara at Maine', mkt='total', side='Under', ts=1795973215, t=10.8,
+           score='20-14', line=140.5, price=-120, priced='DraftKings', fair=137.6, dev=-2.42, chance=60, result='Pending')
+
+class Words(unittest.TestCase):
+    def test_a_ledger_row_reads_as_an_alert_a_person_can_act_on(self):
+        p = send.payload_of(ROW)
+        self.assertEqual(p['title'], 'Under 140.5 at −120: Niagara at Maine')
+        self.assertEqual(p['body'], '1H 9:12, 20–14. Fair 137.6, 2.4 deviations from the sportsbook. At 140.5 the rule passes to −122.')
+        self.assertEqual((p['url'], p['tag']), ('#/game/20261129/401923306/total', '20261129|401923306|total|Under'))
+        self.assertNotIn('passes to', send.payload_of(dict(ROW, priced='assumed'))['body'])
+        self.assertEqual(send.payload_of(dict(ROW, priced='assumed'))['title'], 'Under 140.5: Niagara at Maine')
+    def test_the_price_cap_and_the_clock(self):
+        self.assertEqual([send.cap_odds(x) for x in (55, 50, 45, 60, 0)], ['−122', '−100', '+122', '−150', None])
+        self.assertEqual([send.clock_of(x) for x in (10.8, 28.17, 20, 41)], ['1H 9:12', '2H 11:50', '2H 20:00', 'OT'])
+    def test_only_real_push_services_are_posted_to(self):
+        k = {'p256dh': 'x' * 87, 'auth': 'y' * 22}
+        ok = lambda e: send.valid({'endpoint': e, 'keys': k})
+        self.assertTrue(ok('https://fcm.googleapis.com/fcm/send/abc')); self.assertTrue(ok('https://web.push.apple.com/QABC'))
+        for bad in ('https://example.com/hook', 'http://fcm.googleapis.com/fcm/send/abc', 'https://fcm.googleapis.com.evil.io/x', 'https://push.apple.com.evil.io/x'): self.assertFalse(ok(bad), bad)
+        self.assertFalse(send.valid({'endpoint': 'https://fcm.googleapis.com/fcm/send/abc'})); self.assertFalse(send.valid(None))
+    def test_a_phones_code_decodes_to_its_subscription(self):
+        sub = {'endpoint': 'https://web.push.apple.com/QABC', 'expirationTime': None, 'keys': {'p256dh': 'pp', 'auth': 'aa'}}
+        code = base64.urlsafe_b64encode(json.dumps(sub).encode()).rstrip(b'=').decode()
+        self.assertEqual(send.decode(code), {'endpoint': 'https://web.push.apple.com/QABC', 'keys': {'p256dh': 'pp', 'auth': 'aa'}})
+    def test_the_shipped_list_is_well_formed_and_never_raises(self):
+        self.assertIsInstance(send.subscribers(fresh=False), list)
+        self.assertEqual(send.send_signals([dict(ROW, mkt='away')], '/nonexistent'), [])
+        self.assertEqual(send.send_signals([ROW], '/nonexistent'), [{'sent': 0, 'gone': 0, 'failed': 0}], 'no key: nothing is sent and nothing breaks')
+
+try:
+    import pywebpush, http_ece, py_vapid  # noqa: F401
+    HAVE = True
+except Exception:
+    HAVE = False
+
+@unittest.skipUnless(HAVE, 'the push library is installed only where alerts are sent')
+class Delivery(unittest.TestCase):
+    def test_a_push_is_signed_with_the_key_and_readable_only_by_the_phone(self):
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives import serialization
+        b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+        phone = ec.generate_private_key(ec.SECP256R1()); auth = os.urandom(16); got = {}
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                got['headers'] = dict(self.headers); got['body'] = self.rfile.read(int(self.headers['Content-Length'])); self.send_response(201); self.end_headers()
+            def log_message(self, *a): pass
+        srv = http.server.HTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                pub = send.make_key(d)
+                self.assertEqual(send.make_key(d), pub, 'made once')
+                self.assertEqual(len(base64.urlsafe_b64decode(pub + '=' * (-len(pub) % 4))), 65, 'an uncompressed P-256 point, as a browser wants it')
+                self.assertEqual(oct(os.stat(os.path.join(d, send.KEY_FILE)).st_mode & 0o777), '0o600')
+                sub = {'endpoint': 'http://127.0.0.1:%d/push/abc' % srv.server_address[1], 'keys': {'p256dh': b64(phone.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)), 'auth': b64(auth)}}
+                self.assertEqual(send.send_one(sub, send.payload_of(ROW), d), 'failed', 'an address that is not a push service is refused')
+                self.assertEqual(send.send_one(sub, send.payload_of(ROW), d, check=False), 'sent')
+                h = {k.lower(): v for k, v in got['headers'].items()}
+                self.assertEqual((h['content-encoding'], h['ttl'], h['urgency']), ('aes128gcm', '180', 'high'))
+                self.assertIn(pub, h['authorization'], 'signed with the key the phone subscribed to')
+                self.assertNotIn(b'Niagara', got['body'], 'the alert is not readable on the way')
+                plain = http_ece.decrypt(got['body'], private_key=phone, auth_secret=auth, version='aes128gcm')
+                self.assertEqual(json.loads(plain)['title'], 'Under 140.5 at −120: Niagara at Maine')
+        finally: srv.shutdown()
+
+if __name__ == '__main__': unittest.main()

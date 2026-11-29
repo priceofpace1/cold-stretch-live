@@ -1,0 +1,115 @@
+"""Signal alerts as Web Push, sent from the recorder's own workflow.
+
+The site is static and the recorder is a GitHub workflow, so there is no server. This file is the whole sender: it
+signs each push with a key that lives only in the workflow's cache, encrypts the alert for each enrolled phone, and
+posts it to that phone's push service (Apple, Google, Mozilla). The phones are listed in subscribers.json beside it.
+
+Nothing here decides or grades a signal. It turns a ledger row into words and delivers them.
+"""
+import argparse, base64, json, os, sys, time, urllib.parse, urllib.request
+
+SITE = 'https://priceofpace.com'
+MARGIN = 5          # the rule's price test: the model's chance must clear the price's break-even by this many points
+KEY_FILE = 'private_key.pem'
+# Push services a browser can hand out. An address anywhere else is refused, so this cannot be made to post to a
+# place of someone's choosing by editing the list of phones.
+PUSH_HOSTS = ('fcm.googleapis.com', '.push.apple.com', 'updates.push.services.mozilla.com', '.notify.windows.com')
+HERE = os.path.dirname(os.path.abspath(__file__))
+SUBS_URL = 'https://raw.githubusercontent.com/priceofpace1/cold-stretch-live/main/push/subscribers.json'
+
+def odds(p): return ('+' if p > 0 else '−') + str(abs(round(p)))
+def cap_odds(pct):
+    """The American price whose break-even is `pct` percent: the worst price at which the rule's test still passes."""
+    p = pct / 100
+    if not 0.01 < p < 0.99: return None
+    return odds(-(100 * p) / (1 - p) if p >= 0.5 else (100 * (1 - p)) / p)
+def clock_of(t):
+    if t is None: return ''
+    if t >= 40: return 'OT'
+    s = round(((20 if t < 20 else 40) - t) * 60)
+    return '%s %d:%02d' % ('1H' if t < 20 else '2H', s // 60, s % 60)
+def payload_of(row):
+    """A ledger row as an alert: the call and price in the title; where the game stands and how far the price can slip in the body."""
+    quoted = row.get('price') is not None and row.get('priced') != 'assumed'
+    cap = cap_odds(row['chance'] - MARGIN) if row.get('chance') is not None else None
+    bits = ['%s%s.' % (clock_of(row.get('t')), (', ' + str(row['score']).replace('-', '–')) if row.get('score') else ''),
+            'Fair %.1f, %.1f deviations from the sportsbook.' % (row['fair'], abs(row['dev']))]
+    if cap and quoted: bits.append('At %s the rule passes to %s.' % (row['line'], cap))
+    return {'title': '%s %s%s: %s' % (row['side'], row['line'], ' at ' + odds(row['price']) if quoted else '', row['matchup']),
+            'body': ' '.join(bits), 'url': '#/game/%s/%s/total' % (row['date'], row['game']), 'tag': '%s|%s' % (row['date'], row['id'])}
+
+def valid(sub):
+    try:
+        u = urllib.parse.urlparse(sub['endpoint']); host = u.hostname or ''
+        return u.scheme == 'https' and any(host == h or (h.startswith('.') and host.endswith(h)) for h in PUSH_HOSTS) and bool(sub['keys']['p256dh']) and bool(sub['keys']['auth'])
+    except Exception: return False
+def decode(code):
+    """The code a phone shows after turning push on: its subscription, as URL-safe base64 of JSON."""
+    raw = base64.urlsafe_b64decode(code.strip() + '=' * (-len(code.strip()) % 4))
+    sub = json.loads(raw)
+    return {'endpoint': sub['endpoint'], 'keys': {'p256dh': sub['keys']['p256dh'], 'auth': sub['keys']['auth']}}
+def subscribers(path=None, fresh=True):
+    """The enrolled phones: the list on main if it can be fetched (so a phone added an hour ago is reached), else the copy checked out."""
+    if fresh:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(SUBS_URL, headers={'User-Agent': 'Mozilla/5.0'}), timeout=6) as r: return [s for s in json.load(r).get('devices', []) if valid(s)]
+        except Exception as e: print('subscribers: using the checked-out list (%s)' % str(e)[:60], flush=True)
+    try: return [s for s in json.load(open(path or os.path.join(HERE, 'subscribers.json'))).get('devices', []) if valid(s)]
+    except Exception: return []
+
+def public_key(key_dir):
+    """The public half of the signing key, in the form a browser subscribes with."""
+    from py_vapid import Vapid02
+    from cryptography.hazmat.primitives import serialization
+    v = Vapid02.from_file(os.path.join(key_dir, KEY_FILE))
+    raw = v.public_key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    return base64.urlsafe_b64encode(raw).rstrip(b'=').decode()
+def make_key(key_dir):
+    """Makes the signing key if there is none. The private half is written to key_dir and nowhere else; it is never printed."""
+    from py_vapid import Vapid02
+    path = os.path.join(key_dir, KEY_FILE)
+    if not os.path.exists(path):
+        os.makedirs(key_dir, exist_ok=True); v = Vapid02(); v.generate_keys(); v.save_key(path); os.chmod(path, 0o600)
+    return public_key(key_dir)
+
+def send_one(sub, payload, key_dir, check=True):
+    """Sends one alert to one phone. Returns 'sent', 'gone' (the phone dropped its subscription) or 'failed'."""
+    from pywebpush import webpush, WebPushException
+    if check and not valid(sub): return 'failed'
+    try:
+        webpush(subscription_info={'endpoint': sub['endpoint'], 'keys': sub['keys']}, data=json.dumps(payload, ensure_ascii=False),
+                vapid_private_key=os.path.join(key_dir, KEY_FILE), vapid_claims={'sub': SITE}, ttl=180, headers={'Urgency': 'high'}, timeout=8)
+        return 'sent'
+    except WebPushException as e:
+        code = getattr(getattr(e, 'response', None), 'status_code', None)
+        print('push failed', code, str(e)[:160].replace(sub.get('endpoint', '?'), '<endpoint>'), flush=True)
+        return 'gone' if code in (404, 410) else 'failed'
+    except Exception as e:
+        print('push failed', str(e)[:120], flush=True); return 'failed'
+def send_all(payload, key_dir, subs=None):
+    tally = {'sent': 0, 'gone': 0, 'failed': 0}
+    if not os.path.exists(os.path.join(key_dir, KEY_FILE)): print('no alert key: nothing sent', flush=True); return tally
+    for s in (subscribers() if subs is None else subs): tally[send_one(s, payload, key_dir)] += 1
+    return tally
+def send_signals(rows, key_dir):
+    """What the recorder calls with the signals it has just published. Never raises."""
+    out = []
+    for row in rows:
+        try:
+            if row.get('mkt') != 'total' or row.get('fault'): continue
+            t = send_all(payload_of(row), key_dir); print('ALERT', row['id'], json.dumps(t), flush=True); out.append(t)
+        except Exception as e: print('alert error', str(e)[:120], flush=True)
+    return out
+
+TEST = {'title': 'Test: Over 148.5 at −110: Alabama at Kansas St', 'body': '2H 11:50, 73–63. Fair 151.9, 2.4 deviations from the sportsbook. At 148.5 the rule passes to −122. This is a test; no signal fired.', 'url': '#/board', 'tag': 'test'}
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--key', default='.push'); ap.add_argument('--make-key', action='store_true'); ap.add_argument('--public', action='store_true'); ap.add_argument('--test', action='store_true')
+    a = ap.parse_args()
+    if a.make_key: print(make_key(a.key))
+    elif a.public: print(public_key(a.key))
+    elif a.test:
+        # only phones marked new get the test, so adding one phone does not buzz the rest
+        subs = [x for x in json.load(open(os.path.join(HERE, 'subscribers.json'))).get('devices', []) if x.get('new') and valid(x)]; t = send_all(TEST, a.key, subs)
+        print('test alert to', len(subs), 'new phone(s):', json.dumps(t)); sys.exit(0 if not subs or t['sent'] else 1)

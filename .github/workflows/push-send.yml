@@ -1,0 +1,32 @@
+name: alerts test
+
+# When a phone is added to push/subscribers.json, sends that phone one test alert, signed with the key in the cache.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['push/subscribers.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-test
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: The key
+        uses: actions/cache/restore@v4
+        with:
+          path: .push
+          key: push-key-v1
+          fail-on-cache-miss: true
+      - name: Send the test
+        run: |
+          python3 -m pip install --quiet --break-system-packages "pywebpush==2.5.0"
+          python3 push/send.py --key .push --test
