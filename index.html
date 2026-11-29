@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=36">
+<link rel="stylesheet" href="css/app.css?v=37">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -285,6 +285,12 @@
     <p class="note" id="r-stats" hidden></p>
     <p class="note" id="r-faults" hidden></p>
 
+    <div class="block" id="line-block" hidden>
+      <h2>How much the line matters</h2>
+      <p class="note">The same signals at the same prices, graded as if every line had moved against the bet before it was taken. A signal is worth acting on at the line logged or better, and not much past it.</p>
+      <dl class="by-rule" id="line-figs"></dl>
+    </div>
+
     <div class="block" id="units-block" hidden>
       <h2>Units won or lost, signal by signal</h2>
       <p class="note">One unit risked on every signal scored live, at the price the sportsbook was quoting, in the order they fired.</p>
@@ -443,7 +449,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=36"></script>
+<script type="module" src="js/app.js?v=37"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

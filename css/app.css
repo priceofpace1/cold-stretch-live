@@ -767,3 +767,8 @@ figure { margin: 0; }
   .tool [data-share="board"] { display: none; }
   .alerts { padding: 14px 16px; }
 }
+
+/* release 37: how far a signal can slip, and what a worse line does to the record */
+.slip { font-weight: 600; color: var(--ink); }
+#line-figs { border-top: 1px solid var(--ink); }
+#line-figs dd.sub { font-size: 14px; font-weight: 400; color: var(--faint); }

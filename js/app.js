@@ -2,14 +2,14 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=36';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=36';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake } from './alerts.js?v=36';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=36';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=36';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=36';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=36';
-import { cardModel, drawCard } from './card.js?v=36';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=37';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=37';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake } from './alerts.js?v=37';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=37';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=37';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=37';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=37';
+import { cardModel, drawCard } from './card.js?v=37';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -505,7 +505,7 @@ function standout(all) {
   if (isToday()) for (const g of all) {
     if (g.state !== 'in') continue;
     const name = `${g.away.name} at ${g.home.name}`, sig = signalsOf(g).find((x) => x.market === 'total' && onNow(g, x));
-    if (sig) { const run = runOf(g, sig.side), q = signalNow(sig, nowRow(g)); on.push({ id: g.id, sid: `${g.id}|total|${sig.side}|${sig.at}`, name, dev: run.dev, min: Math.floor(run.sec / 60), call: `${sig.side} ${f1(q.line)}`, price: q.quoted ? `${q.price > 0 ? '+' : '−'}${Math.abs(Math.round(q.price))}` : '', where: `${clockText(g)}, ${g.away.pts}–${g.home.pts}` }); continue; }
+    if (sig) { const run = runOf(g, sig.side), q = signalNow(sig, nowRow(g)); on.push({ id: g.id, sid: `${g.id}|total|${sig.side}|${sig.at}`, name, dev: run.dev, min: Math.floor(run.sec / 60), call: `${sig.side} ${f1(q.line)}`, price: q.quoted ? `${q.price > 0 ? '+' : '−'}${Math.abs(Math.round(q.price))}` : '', slip: slipWords(g, sig, q), where: `${clockText(g)}, ${g.away.pts}–${g.home.pts}` }); continue; }
     const st = standing(g), dev = devNow(g);
     if (st && st.fresh && st.eligible && !st.stalled && dev != null) rest.push({ id: g.id, name, dev: Math.abs(dev), side: dev > 0 ? 'over' : 'under' });
   }
@@ -767,12 +767,30 @@ const onNow = (g, s) => s.result === 'Pending' && !s.fault && g.state === 'in' &
  * A signal that can be bet now, as the bet itself: the side, line and price on the quote showing, where the game stands,
  * and where the signal was logged.
  */
+/**
+ * The worst American price at which the rule's price test still passes, given the model's chance: the price whose
+ * break-even sits the rule's margin below that chance. It describes the rule, not a promise about the bet.
+ */
+function priceCap(chance) {
+  const p = chance - RULES.margin;
+  if (!(p > 0.01 && p < 0.99)) return '';
+  const a = p >= 0.5 ? -(100 * p) / (1 - p) : (100 * (1 - p)) / p;
+  return `${a > 0 ? '+' : '−'}${Math.abs(Math.round(a))}`;
+}
+/** How far a standing signal can slip before the rule stops passing: in price at the line showing, and in line at the price showing. */
+function slipWords(g, s, now) {
+  if (!now.quoted || now.chance == null) return '';
+  const cap = priceCap(now.chance), room = S.model.goodTo(nowRow(g).markets.total, s.side, now.price);
+  if (!cap) return '';
+  return ` At ${f1(now.line)} the rule passes to ${cap}${room != null && room !== now.line ? `; at this price, to ${f1(room)}` : ''}.`;
+}
+
 function nowSignalRow(g, s) {
   const b = h('button'); b.type = 'button';
   const now = signalNow(s, nowRow(g)), who = h('span', 'who'), run = runOf(g, s.side), odds = (p) => `${p > 0 ? '+' : '−'}${Math.abs(Math.round(p))}`;
   const logged = s.price == null || s.priced === 'assumed' ? '' : ` at ${odds(s.price)}`, latest = h('span', 'latest feed-sub');
   latest.append('Latest quote ', h('b', '', `${s.side} ${f1(now.line)}${now.quoted ? ` at ${odds(now.price)}` : ''}`),
-    ` ${clockText(g)}, ${g.away.pts}–${g.home.pts}. Fair ${f1(nowRow(g).markets.total.fair)}. The gap has held ${plural(Math.floor(run.sec / 60), 'minute')} at ${run.dev.toFixed(1)} deviations and still passes the rule.`);
+    ` ${clockText(g)}, ${g.away.pts}–${g.home.pts}. Fair ${f1(nowRow(g).markets.total.fair)}. The gap has held ${plural(Math.floor(run.sec / 60), 'minute')} at ${run.dev.toFixed(1)} deviations and still passes the rule.`, h('span', 'slip', slipWords(g, s, now)));
   who.append(h('span', 'as-logged', `Signal as logged, ${timeLabel(s.at * 1000)}`),
     h('span', 'bet-call', `${s.side} ${f1(s.line)}${logged}`),
     h('span', 'feed-sub', `${g.away.name} at ${g.home.name}, at ${clockLabel(s.minute)} of the game. Fair was ${f1(s.fair)}${s.dev == null ? '' : `, ${Math.abs(s.dev).toFixed(1)} deviations away`}.`),
@@ -1164,6 +1182,11 @@ function renderRecord() {
   const sides = [['Overs', tally(live.filter((s) => s.side === 'Over'))], ['Unders', tally(live.filter((s) => s.side === 'Under'))]].filter((x) => x[1] !== '–');
   $('#r-sides').textContent = sides.map((x) => `${x[0]} ${x[1]}.`).join(' ') + (net.size - ahead - behind ? ` ${plural(net.size - ahead - behind, 'game')} level.` : '');
   $('#r-sides').hidden = !sides.length;
+  // The record is only as good as the line a reader can actually get. The same signals and prices, with every line moved
+  // against the bet: an over's line up, an under's down.
+  const atShift = (d) => done.reduce((a, x) => { const r = grade(x.final, x.line + (x.side === 'Over' ? d : -d), x.side); return { w: a.w + (r === 'Won'), l: a.l + (r === 'Lost'), u: a.u + (r === 'Won' ? (x.price > 0 ? x.price / 100 : 100 / -x.price) : r === 'Lost' ? -1 : 0) }; }, { w: 0, l: 0, u: 0 });
+  $('#line-block').hidden = done.length < UNITS_FROM;
+  if (done.length >= UNITS_FROM) $('#line-figs').replaceChildren(...[['At the line logged', 0], ['Half a point worse', 0.5], ['One point worse', 1], ['Two points worse', 2]].map(([label, d]) => { const x = atShift(d), c = h('div'); c.append(h('dt', '', label), h('dd', '', `${signed(x.u)} units`), h('dd', 'sub', `${x.w}–${x.l}`)); return c; }));
   // The figures a careful reader asks for next: what a unit risked has returned, at what prices, and the maximum drawdown. Each graded signal risks one unit; the return is net units, unrounded, over units risked.
   if (settled.length) {
     const byTime = [...settled].sort((a, b) => a.ts - b.ts); let bal = 0, peak = 0, worst = 0, run = 0, longest = 0;
@@ -1564,7 +1587,7 @@ function checkAlerts() {
   if (!AL.prefs.on) return;
   if (news.length) {
     play(AL.prefs.sound); buzz();
-    for (const x of news) notify(`${x.call}${x.price ? ` at ${x.price}` : ''}: ${x.name}`, `${x.where}. The sportsbook’s total is ${x.dev.toFixed(1)} deviations from fair and has held ${plural(x.min, 'minute')}. Check the quote before acting; it moves.`, gameHash(x.id, 'total'), x.sid);
+    for (const x of news) notify(`${x.call}${x.price ? ` at ${x.price}` : ''}: ${x.name}`, `${x.where}. The sportsbook’s total is ${x.dev.toFixed(1)} deviations from fair and has held ${plural(x.min, 'minute')}.${x.slip}`, gameHash(x.id, 'total'), x.sid);
   } else if (done.length && AL.prefs.results) {
     const won = done.filter((x) => x.result === 'Won').length;
     play(won ? WIN_SOUND : LOSS_SOUND);
@@ -1671,7 +1694,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 (async () => {
-  try { S.model = createModel(await getJSON('model.json?v=36')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=37')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   await applyRoute();
