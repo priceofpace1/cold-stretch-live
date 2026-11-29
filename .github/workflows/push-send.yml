@@ -8,7 +8,7 @@ on:
     paths: ['push/subscribers.json']
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: push-test
@@ -29,4 +29,14 @@ jobs:
       - name: Send the test
         run: |
           python3 -m pip install --quiet --break-system-packages "pywebpush==2.5.0"
-          python3 push/send.py --key .push --test
+          python3 push/send.py --key .push --test --status status.json
+      # What happened, as counts only, on a branch of its own: the one way to see from outside whether a test went out.
+      - name: Publish the outcome
+        if: always()
+        run: |
+          test -f status.json || echo '{"error":"the test did not run"}' > status.json
+          git config --global user.name "cbb-recorder"
+          git config --global user.email "actions@users.noreply.github.com"
+          REMOTE="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          mkdir statusout && cp status.json statusout/ && cd statusout && git init -q -b push-status
+          git add status.json && git commit -q -m "alert test: outcome" && git push -q -f "$REMOTE" push-status

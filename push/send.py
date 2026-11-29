@@ -106,10 +106,13 @@ TEST = {'title': 'Test: Over 148.5 at −110: Alabama at Kansas St', 'body': '2H
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--key', default='.push'); ap.add_argument('--make-key', action='store_true'); ap.add_argument('--public', action='store_true'); ap.add_argument('--test', action='store_true')
+    ap.add_argument('--status', help='where to write what the test did: counts and a time, nothing about any phone')
     a = ap.parse_args()
     if a.make_key: print(make_key(a.key))
     elif a.public: print(public_key(a.key))
     elif a.test:
         # only phones marked new get the test, so adding one phone does not buzz the rest
         subs = [x for x in json.load(open(os.path.join(HERE, 'subscribers.json'))).get('devices', []) if x.get('new') and valid(x)]; t = send_all(TEST, a.key, subs)
-        print('test alert to', len(subs), 'new phone(s):', json.dumps(t)); sys.exit(0 if not subs or t['sent'] else 1)
+        print('test alert to', len(subs), 'new phone(s):', json.dumps(t))
+        if a.status: json.dump(dict(t, phones=len(subs), enrolled=len(subscribers(fresh=False)), at=int(time.time())), open(a.status, 'w'))
+        sys.exit(0 if not subs or t['sent'] else 1)
