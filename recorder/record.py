@@ -287,7 +287,7 @@ def later_of(g, s, rows=None):
 
 class Store:
     def __init__(self, out):
-        self.out = out; os.makedirs(os.path.join(out, 'tracks'), exist_ok=True); self.days = {}; self.yards = {}
+        self.out = out; os.makedirs(os.path.join(out, 'tracks'), exist_ok=True); self.days = {}; self.yards = {}; self.told = None
     def path(self, date): return os.path.join(self.out, 'tracks', date + '.json')
     def day(self, date):
         if date not in self.days:
@@ -296,6 +296,19 @@ class Store:
             self.days[date] = {g['id']: g for g in d['games']}
             if d.get('yardstick'): self.yards[date] = d['yardstick']
         return self.days[date]
+    def fresh_signals(self, date, now=None):
+        """The signals on `date` that this run has not seen before, from the readings held now. Read by nothing that
+        decides or grades a signal: it exists so a new one can be saved and published at once, where the rest of the
+        record waits its turn. The first look only takes stock, so a recorder starting mid-slate announces nothing that
+        was already there, and a signal found late (more than three minutes after its reading) is not announced at all."""
+        games = self.days.get(date) or {}; yard = self.yards.get(date); live_rule = rule_of(date); now = time.time() if now is None else now
+        if not yard or (live_rule and live_rule != RULES_VERSION): return []
+        found = [s for g in games.values() if g.get('r') and now - g['r'][-1][0] <= 300 for s in signals_for(g, yard)]
+        ids = {(date, s['id']) for s in found}
+        if self.told is None: self.told = ids; return []
+        new = [s for s in found if (date, s['id']) not in self.told and now - s['ts'] <= 180]
+        self.told |= ids
+        return new
     def add_box(self, date, ev_id, box):
         """A box reading for a game already on the day: [time, minute, then for away and for home: field-goal attempts,
         free-throw attempts, offensive rebounds, turnovers, fouls]. Kept beside the readings, one a minute, and read by
@@ -458,6 +471,15 @@ def poll(store, pre_cache):
             store.add(date, e['id'], name('away'), name('home'), rank('away'), rank('home'), pre_cache.get(e['id']), 'Final', [a, h], None)
     return n_in, n_pre
 
+# Addresses told, by a plain request that carries nothing, that a signal has just been published. Each reads the public
+# ledger for itself. None is set until the alert service is up; a failure here is logged and never stops a reading.
+ANNOUNCE = []
+def announce(urls=None):
+    for u in (ANNOUNCE if urls is None else urls):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=5) as r: r.read(200)
+        except Exception as e: print('announce error', str(e)[:80], flush=True)
+
 def git(out, *args): return subprocess.run(['git', '-C', out] + list(args), capture_output=True, text=True)
 WATCHED = ('recorder', 'model.json', '.github/recorder-start')
 
@@ -504,6 +526,15 @@ def main():
             if n_in == 0 and n_pre == 0 and idle_since and t0 - idle_since > 900: finished = True
         except Exception as e:
             print('poll error', str(e)[:120], flush=True); n_in = 1
+        try:   # a new signal is saved and published now, not at the next turn of the five-minute clock
+            new = store.fresh_signals(slate_date())
+            if new:
+                print('NEW_SIGNAL', ' '.join(x['id'] for x in new), flush=True)
+                store.save(); last_save = t0
+                if a.push: push(a.out); last_push = t0
+                announce()
+        except Exception as e:
+            print('signal watch error', str(e)[:120], flush=True)
         if t0 - last_save >= 60: store.save(); last_save = t0
         if a.push and t0 - last_push >= 300: push(a.out); last_push = t0
         if finished: break

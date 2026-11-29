@@ -323,6 +323,31 @@ class Recording(unittest.TestCase):
         self.assertEqual(record.devs_of(led), [])
         self.assertGreater(len(record.devs_of(close)), 0)
 
+    def test_a_new_signal_is_noticed_once_and_only_while_it_is_fresh(self):
+        quiet = self.game([0] * 6, every=30); loud = self.game([4] * 14, every=30); loud['id'] = 'g2'
+        day = self.store.day('20261117'); day['g'] = quiet
+        self.assertEqual(self.store.fresh_signals('20261117', now=150), [], 'no yardstick yet: nothing is judged before the first save')
+        self.store.save()
+        self.assertEqual(self.store.fresh_signals('20261117', now=150), [], 'the first look takes stock')
+        day['g2'] = dict(loud, r=loud['r'][:9])
+        self.assertEqual(self.store.fresh_signals('20261117', now=240), [], 'the gap has not held two minutes')
+        day['g2'] = loud
+        new = self.store.fresh_signals('20261117', now=420)
+        self.assertEqual([(s['id'], s['ts']) for s in new], [('g2|total|Over', 270)])
+        self.assertEqual(self.store.fresh_signals('20261117', now=450), [], 'told once')
+        late = record.Store(self.dir.name); late.day('20261117'); late.days['20261117']['g2'] = loud; late.yards['20261117'] = self.store.yards['20261117']
+        self.assertEqual(late.fresh_signals('20261117', now=420), [], 'a recorder starting mid-slate announces nothing already there')
+        third = self.game([4] * 14, every=30); third['id'] = 'g3'; late.days['20261117']['g3'] = third
+        self.assertEqual(late.fresh_signals('20261117', now=1000), [], 'found too long after its reading to be worth an alert')
+        before = json.dumps(record.signals_for(loud, self.store.yards['20261117']), sort_keys=True)
+        self.store.fresh_signals('20261117', now=500)
+        self.assertEqual(json.dumps(record.signals_for(loud, self.store.yards['20261117']), sort_keys=True), before, 'looking changes nothing')
+
+    def test_announcing_never_raises(self):
+        self.assertEqual(record.ANNOUNCE, [], 'no address is told until the alert service exists')
+        record.announce(['http://127.0.0.1:9/nothing-listens-here'])
+        record.announce()
+
     def test_save_writes_tracks_ledger_and_index(self):
         self.add(0, 10, 15, 15, 150.5)
         self.add(60, 11, 17, 15, 150.5)
