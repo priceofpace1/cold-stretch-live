@@ -42,6 +42,17 @@ jobs:
             mkdir store && cd store && git init -q -b data && git remote add origin "$REMOTE"
             git commit -q --allow-empty -m "start data branch" && git push -q -u origin data
           fi
+      # Signal alerts (push/send.py). The key was made once by the "alerts key" workflow and lives only in this cache.
+      # If the key or the library is missing, the recorder runs exactly as before and no alert is sent.
+      - name: Alert key
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: .push
+          key: push-key-v1
+      - name: Alert tools
+        continue-on-error: true
+        run: python3 -m pip install --quiet --break-system-packages "pywebpush==2.5.0"
       - name: Record
         run: python3 recorder/record.py --out store --minutes 335 --push --watch | tee run.log
       - name: Hand over if games are still on

@@ -323,6 +323,52 @@ class Recording(unittest.TestCase):
         self.assertEqual(record.devs_of(led), [])
         self.assertGreater(len(record.devs_of(close)), 0)
 
+    def test_a_new_signal_is_noticed_once_and_only_while_it_is_fresh(self):
+        quiet = self.game([0] * 6, every=30); loud = self.game([4] * 14, every=30); loud['id'] = 'g2'
+        day = self.store.day('20261117'); day['g'] = quiet
+        self.assertEqual(self.store.fresh_signals('20261117', now=150), [], 'no yardstick yet: nothing is judged before the first save')
+        self.store.save()
+        self.assertEqual(self.store.fresh_signals('20261117', now=150), [], 'the first look takes stock')
+        day['g2'] = dict(loud, r=loud['r'][:9])
+        self.assertEqual(self.store.fresh_signals('20261117', now=240), [], 'the gap has not held two minutes')
+        day['g2'] = loud
+        new = self.store.fresh_signals('20261117', now=420)
+        self.assertEqual([(s['id'], s['ts']) for s in new], [('g2|total|Over', 270)])
+        self.assertEqual(self.store.fresh_signals('20261117', now=450), [], 'told once')
+        late = record.Store(self.dir.name); late.day('20261117'); late.days['20261117']['g2'] = loud; late.yards['20261117'] = self.store.yards['20261117']
+        self.assertEqual(late.fresh_signals('20261117', now=420), [], 'a recorder starting mid-slate announces nothing already there')
+        third = self.game([4] * 14, every=30); third['id'] = 'g3'; late.days['20261117']['g3'] = third
+        self.assertEqual(late.fresh_signals('20261117', now=1000), [], 'found too long after its reading to be worth an alert')
+        before = json.dumps(record.signals_for(loud, self.store.yards['20261117']), sort_keys=True)
+        self.store.fresh_signals('20261117', now=500)
+        self.assertEqual(json.dumps(record.signals_for(loud, self.store.yards['20261117']), sort_keys=True), before, 'looking changes nothing')
+
+    def test_alerting_never_raises_and_sends_nothing_without_a_key(self):
+        sig = [s for s in record.signals_for(self.game([4] * 14, every=30), record.YARD) if s['mkt'] == 'total']
+        self.assertEqual(len(sig), 1)
+        for k in ('id', 'date', 'game', 'matchup', 'side', 'line', 'price', 'fair', 'dev', 'chance', 't', 'score'): self.assertIn(k, sig[0], 'the alert is written from these')
+        record.alert(sig, key_dir=os.path.join(self.dir.name, 'no-key-here'), wait=True)
+        record.alert([{'broken': True}], key_dir=self.dir.name, wait=True)
+        import types; seen = []; real = sys.modules.get('send'); sys.modules['send'] = types.SimpleNamespace(send_signals=lambda rows, key: seen.append((rows[0]['id'], key)))
+        try: record.alert(sig, key_dir='K', wait=True)
+        finally:
+            if real is not None: sys.modules['send'] = real
+            else: del sys.modules['send']
+        self.assertEqual(seen, [('g|total|Over', 'K')], 'the sender is really called with the new signal')
+        sys.modules['send'] = types.SimpleNamespace(send_signals=lambda rows, key: [{'sent': 2, 'gone': 0, 'failed': 1}])
+        try: record.alert(sig, key_dir='K', wait=True, out=self.dir.name); record.alert(sig, key_dir='K', wait=True, out=self.dir.name)
+        finally:
+            if real is not None: sys.modules['send'] = real
+            else: del sys.modules['send']
+        log = json.load(open(os.path.join(self.dir.name, 'alerts.json')))
+        self.assertEqual([(x['id'], x['ts'], x['sent'], x['failed']) for x in log], [('g|total|Over', sig[0]['ts'], 2, 1)] * 2, 'what went out is kept as counts and times')
+        self.assertGreaterEqual(log[0]['sent_at'], 1)
+
+    def test_announcing_never_raises(self):
+        self.assertEqual(record.ANNOUNCE, [], 'no address is told until the alert service exists')
+        record.announce(['http://127.0.0.1:9/nothing-listens-here'])
+        record.announce()
+
     def test_save_writes_tracks_ledger_and_index(self):
         self.add(0, 10, 15, 15, 150.5)
         self.add(60, 11, 17, 15, 150.5)
