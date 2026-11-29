@@ -1,4 +1,15 @@
 {
   "about": "Phones enrolled for signal alerts. Each entry is the address and keys a phone's own push service issued; they are useless without the signing key, which lives only in the workflow cache.",
-  "devices": []
+  "devices": [
+    {
+      "id": "device-1",
+      "added": "2026-11-29",
+      "new": true,
+      "endpoint": "https://web.push.apple.com/QKX01_bxw8kOGWrGDkote4g8bwQBjpykZi6cTWcVES4ULV_QKZtGUe2B2QxymcwuQUWYi5AuRMQxQArk6s9KKWOgnF6sjGEFqPT7aMFU6Qa8tGOaq88_azJCxw8BBmanZ1Temh2BEaiQJg_wvNmxplSrdLfQy3TVDKqFN6xysAU",
+      "keys": {
+        "p256dh": "BJdV8jxyV7GHV65Go3LtXlMiG1nzuvbeFZBYtIqPhAakgWyVRxFdANSRN2ag9Lgw7ljTyeD_PBLPFgMlg_HD5SI",
+        "auth": "8WrxAm-wzqRVoCVMs_h96g"
+      }
+    }
+  ]
 }
