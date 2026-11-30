@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=40">
+<link rel="stylesheet" href="css/app.css?v=41">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -46,6 +46,12 @@
       <input type="text" id="gate-hp" name="company" tabindex="-1" autocomplete="off" aria-hidden="true" class="gate-hp">
     </form>
     <p class="gate-note" id="gate-ask-say" aria-live="polite"></p>
+    <form class="gate-form" id="gate-setup" method="POST" target="_blank" rel="noopener" novalidate hidden>
+      <label for="gate-setup-email">Set up the request inbox</label>
+      <div class="gate-row"><input type="email" id="gate-setup-email" autocomplete="email" inputmode="email" placeholder="Where requests should arrive"><button type="submit" class="key is-primary">Send activation</button></div>
+      <input type="hidden" name="name" value="The Price of Pace"><input type="hidden" name="message" value="First submission, sent to switch on access requests from priceofpace.com."><input type="hidden" name="_subject" value="The Price of Pace: access requests, setup"><input type="hidden" name="_captcha" value="false"><input type="hidden" name="_template" value="table">
+    </form>
+    <p class="gate-note" id="gate-setup-say" aria-live="polite" hidden></p>
     <form class="gate-form" id="gate-code-form" novalidate>
       <label for="gate-code">Have a code?</label>
       <div class="gate-row"><input type="text" id="gate-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PACE-0000-0000-0000"><button type="submit" class="key">Enter</button></div>
@@ -484,7 +490,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=40"></script>
+<script type="module" src="js/app.js?v=41"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

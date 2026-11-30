@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=40';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=40';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=40';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=40';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=40';
-import { admit, findCode, normalize, remember, validEmail, requestAccess } from './access.js?v=40';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=40';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=40';
-import { cardModel, drawCard } from './card.js?v=40';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=41';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=41';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=41';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=41';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=41';
+import { admit, findCode, normalize, remember, validEmail, requestAccess, setupAction } from './access.js?v=41';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=41';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=41';
+import { cardModel, drawCard } from './card.js?v=41';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -1734,9 +1734,10 @@ document.addEventListener('keydown', (e) => {
  * newcomer can see what is behind it, takes an email address as a request for access where the site has somewhere
  * to send one, and resolves once a good code has been entered.
  */
-function showGate(door) {
+function showGate(door, setup = false) {
   const gate = $('#gate'), ask = $('#gate-ask'), url = (SITE.access.request && SITE.access.request.url) || '';
   gate.hidden = false;
+  if (setup) setupInbox(door);
   ask.hidden = !url;
   $('#gate-ask-say').textContent = url ? '' : 'Access is by invitation for now. If someone sent you here, ask them for a code.';
   if (door.linked) $('#gate-code-say').textContent = 'The code in that link is not on the list.';
@@ -1768,15 +1769,36 @@ function showGate(door) {
   });
 }
 
+/**
+ * One-time setup, reached at ?setup=requests: the owner types the address that access requests should arrive at and
+ * the page makes the first submission to the form relay from this site, which is what starts the relay's activation.
+ * The address goes from the owner's browser to the relay and nowhere else; it is never in the site or its code.
+ */
+function setupInbox(door) {
+  const form = $('#gate-setup'), say = $('#gate-setup-say');
+  form.hidden = false; say.hidden = false;
+  say.innerHTML = 'For the site’s owner. The address is sent to the form relay only and is never shown on the site. <a href="./">Back to the site</a>';
+  if (door.in) { $('#gate-code-form').hidden = true; $('#gate-ask').hidden = true; $('#gate-ask-say').hidden = true; $('#gate-code-say').hidden = true; }
+  // The form posts itself, in a new tab, as an ordinary submission the reader made: the address field has no name, so it
+  // travels only as the relay's own address for this inbox.
+  form.addEventListener('submit', (e) => {
+    const action = setupAction($('#gate-setup-email').value);
+    if (!action) { e.preventDefault(); say.textContent = 'That does not look like an email address.'; return; }
+    form.action = action;
+    say.innerHTML = 'Sent, in a new tab. The relay now emails that address an activation link. Open it, and the relay gives you a short random string in place of the address. Send that string back and requests are switched on. <a href="./">Back to the site</a>';
+  });
+}
+
 (async () => {
   // Private preview: a personal code, or a phone that already gets push alerts, and nothing loads before that.
   const gated = document.documentElement.dataset.gate === 'on';
   const door = await admit({ on: gated, codes: SITE.access.codes, store: (() => { try { return localStorage; } catch { return null; } })(), search: location.search,
     devicePush: async () => (await pushState((SITE.push && SITE.push.key) || '')).state === 'on' });
   if (door.linked) { try { const u = new URL(location.href); u.searchParams.delete('code'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch { /* the link stays as it is */ } }
-  if (!door.in) await showGate(door);
+  const setup = new URLSearchParams(location.search).get('setup') === 'requests';
+  if (!door.in || setup) await showGate(door, setup);
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=40')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=41')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   await applyRoute();

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normalize, hashCode, findCode, admit, remembered, validEmail, requestAccess } from '../js/access.js';
+import { normalize, hashCode, findCode, admit, remembered, validEmail, requestAccess, setupAction } from '../js/access.js';
 import { SITE } from '../js/site.js';
 
 const mem = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
@@ -57,6 +57,10 @@ test('an access request is posted only for a real address, and failure is report
   assert.equal(await requestAccess('https://example.test/in', 'reader@example.com', async (u, o) => { sent = { u, body: JSON.parse(o.body) }; return { ok: true }; }), true);
   assert.equal(sent.u, 'https://example.test/in'); assert.equal(sent.body.email, 'reader@example.com');
   assert.equal(await requestAccess('', 'reader@example.com', async () => ({ ok: true })), false, 'nowhere to send it');
+  assert.equal(await requestAccess('https://example.test/in', 'reader@example.com', async () => ({ ok: true, json: async () => ({ success: 'true' }) })), true);
+  assert.equal(await requestAccess('https://example.test/in', 'reader@example.com', async () => ({ ok: true, json: async () => ({ success: 'false', message: 'needs activation' }) })), false, 'a 200 that says no is a no');
+  assert.equal(setupAction(' reader@example.com '), 'https://formsubmit.co/reader@example.com');
+  for (const bad of ['nobody', 'a/b@example.com', 'a@example.com?x=1', 'a#b@example.com']) assert.equal(setupAction(bad), '', bad);
   assert.equal(await requestAccess('https://example.test/in', 'nobody', async () => ({ ok: true })), false);
   assert.equal(await requestAccess('https://example.test/in', 'reader@example.com', async () => { throw new Error('offline'); }), false);
 });

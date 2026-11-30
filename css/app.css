@@ -806,3 +806,4 @@ html.gated body { padding-bottom: 0; }
 .gate-foot { margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--faint); }
 @media (max-width: 520px) { .gate { align-items: flex-start; } .gate-in { padding-top: 34px; } .gate-figs dd { font-size: 24px; } .gate-figs > div { padding: 10px 8px 10px 10px; } .gate-row { flex-direction: column; } .gate-row .key { width: 100%; } }
 @media (max-width: 520px) { .gate-row input { flex: none; width: 100%; } }
+.gate-note a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }

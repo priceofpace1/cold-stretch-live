@@ -49,6 +49,12 @@ export async function requestAccess(url, email, fetchImpl = fetch) {
   if (!url || !validEmail(email)) return false;
   try {
     const r = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ email: email.trim(), _subject: 'The Price of Pace: access request', message: `Access request for The Price of Pace from ${email.trim()}.`, _template: 'table', _captcha: 'false' }) });
-    return r.ok;
+    if (!r.ok) return false;
+    // The relay answers 200 even when it refuses, and says which in the body.
+    let said = null; try { said = await r.json(); } catch { said = null; }
+    return !said || said.success === true || said.success === 'true';
   } catch { return false; }
 }
+
+/** The relay's address for a first, activating submission, or '' if the address would not make a safe one. */
+export const setupAction = (email) => (validEmail(email) && !/[\/?#%&]/.test(email) ? `https://formsubmit.co/${email.trim()}` : '');
