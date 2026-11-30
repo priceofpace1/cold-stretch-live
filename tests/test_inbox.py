@@ -93,6 +93,29 @@ class Inbox(unittest.TestCase):
         st, sent, saved, book = self.run_(m[:1], publish=False)
         self.assertEqual((st['seen'], st['last']['waiting'], len(book['devices']), sent), ([], 1, 2, []))
 
+    def test_watching_looks_often_saves_when_something_came_and_gives_a_sign_of_life(self):
+        t = [0.0]; saves = []; looks = []
+        def look(st):
+            looks.append(t[0]); return dict(st, n=len(looks)), len(looks) == 3   # something arrives on the third look
+        end = inbox.watch({'since': 5}, 100, 15, look, lambda st: saves.append((t[0], st['n'])), clock=lambda: t[0], sleep=lambda s: t.__setitem__(0, t[0] + s), beat=40)
+        self.assertEqual(looks, [0, 15, 30, 45, 60, 75, 90, 105], 'every fifteen seconds until the time is up')
+        self.assertEqual(saves, [(0, 1), (30, 3), (75, 6), (105, 8)], 'at the start, when something came, as a sign of life, and at the end')
+        self.assertEqual((end['since'], end['looks'], end['began']), (5, 8, 0))
+
+    def test_one_look_reads_the_relay_and_survives_it_being_down(self):
+        subs = os.path.join(self.dir, 'subscribers.json'); json.dump(self.book(), open(subs, 'w'))
+        calls = []
+        st, dealt = inbox.once({}, self.dir, subs, refresh=lambda: calls.append('refresh'), read=lambda relay, topic, since: [], now=1796000000)
+        self.assertEqual((dealt, calls, st['last']['read']), (False, [], 0), 'nothing new: main is not fetched')
+        real = inbox.deliver; sent = []
+        inbox.deliver = lambda sub, payload, key_dir, ttl: (sent.append(payload['title']), 'sent')[1]
+        try: st2, dealt2 = inbox.once(dict(st, looks=4), self.dir, subs, refresh=lambda: calls.append('refresh'), read=lambda relay, topic, since: self.msgs({'t': 'request', 'email': 'reader@example.com'}), now=1796000100)
+        finally: inbox.deliver = real
+        self.assertEqual((dealt2, calls, sent, st2['last']['requests'], st2['looks']), (True, ['refresh'], ['Access request: reader@example.com'], 1, 4))
+        def down(relay, topic, since): raise OSError('relay down')
+        st3, dealt3 = inbox.once(st2, self.dir, subs, read=down, now=1796000200)
+        self.assertEqual((dealt3, st3['seen'], 'relay not read' in st3['error']), (False, st2['seen'], True), 'a relay that cannot be read loses nothing')
+
     def test_the_settings_are_read_from_the_site(self):
         cfg = inbox.site_config()
         self.assertTrue(cfg['relay'].startswith('https://')); self.assertRegex(cfg['topic'], r'^pop-[0-9a-f]{20,}$'); self.assertGreaterEqual(len(cfg['codes']), 4)

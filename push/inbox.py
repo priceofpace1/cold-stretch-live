@@ -153,12 +153,57 @@ def git_publish(path):
         run('git', 'rebase', '--abort'); run('git', 'reset', '-q', '--hard', 'HEAD~1'); return False
     return publish
 
+def git_state(path):
+    """Publishes the state file as the only commit on the branch inbox-state, without touching the checkout. True if it took."""
+    cwd = os.path.join(HERE, '..')
+    def out(*a, **k):
+        r = subprocess.run(a, cwd=cwd, capture_output=True, text=True, **k); return r.stdout.strip() if r.returncode == 0 else ''
+    blob = out('git', 'hash-object', '-w', path)
+    tree = blob and out('git', 'mktree', input='100644 blob %s\tstate.json\n' % blob)
+    commit = tree and out('git', 'commit-tree', tree, '-m', 'inbox: state')
+    return bool(commit) and subprocess.run(['git', 'push', '-q', '-f', 'origin', '%s:refs/heads/inbox-state' % commit], cwd=cwd, capture_output=True).returncode == 0
+
+def once(state, key_dir, subs_path, refresh=None, read=read_relay, now=None):
+    """
+    One look at the relay. Returns (state, dealt), where `dealt` says whether anything new was there. `refresh()` is
+    called before new messages are worked through, so the code list and the phone list are the ones on main right now.
+    """
+    cfg = site_config(); now = now or time.time()
+    if not cfg['topic']: return dict(state, at=int(now), error='no inbox is configured'), False
+    try: msgs = read(cfg['relay'], cfg['topic'], int(state.get('since') or now - 43200))
+    except Exception as e:
+        return dict(state, at=int(now), error='relay not read: %s' % (getattr(e, 'code', None) or type(e).__name__)), False
+    fresh = [m for m in msgs if m['id'] not in (state.get('seen') or [])]
+    if fresh and refresh: refresh(); cfg = site_config()
+    book = json.load(open(subs_path))
+    new = process(msgs, state, book, private_key(key_dir), cfg['codes'], lambda sub, payload: deliver(sub, payload, key_dir, 86400), git_publish(subs_path), now=now)
+    for k in ('ping', 'began', 'looks'):
+        if k in state: new[k] = state[k]
+    return new, bool(fresh)
+
+def watch(state, seconds, every, look, save, clock=time.time, sleep=time.sleep, beat=600):
+    """
+    Keeps looking at the relay every `every` seconds for `seconds`, so a request reaches the owner's phone within moments
+    of being left. `look(state)` is one look; `save(state)` writes and publishes the state, which happens whenever
+    something was dealt with and otherwise every `beat` seconds, as a sign of life. Returns the last state.
+    """
+    began = clock(); saved = None; state = dict(state, began=int(began), looks=0)
+    while True:
+        state, dealt = look(state); state['looks'] = int(state.get('looks') or 0) + 1
+        if dealt or saved is None or clock() - saved >= beat: save(state); saved = clock()
+        if clock() - began >= seconds: break
+        sleep(every)
+    save(state)
+    return state
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--key', default='.push'); ap.add_argument('--state', required=True)
     ap.add_argument('--ping', action='store_true', help='first leave a sealed test message on the relay, to prove the round trip')
+    ap.add_argument('--watch', type=int, default=0, help='keep looking for this many seconds, then print TIME_UP')
+    ap.add_argument('--every', type=int, default=15, help='seconds between looks while watching')
     a = ap.parse_args()
-    cfg = site_config(); subs_path = os.path.join(HERE, 'subscribers.json')
+    cfg = site_config(); subs_path = os.path.join(HERE, 'subscribers.json'); root = os.path.join(HERE, '..')
     try: state = json.load(open(a.state))
     except Exception: state = {}
     if not cfg['topic']: print('no inbox is configured'); sys.exit(0)
@@ -169,10 +214,12 @@ if __name__ == '__main__':
             with urllib.request.urlopen(req, timeout=20) as r: state['ping'] = {'posted': r.status, 'at': int(time.time())}
         except Exception as e: state['ping'] = {'posted': getattr(e, 'code', None) or type(e).__name__, 'at': int(time.time())}
         time.sleep(2)
-    try: msgs = read_relay(cfg['relay'], cfg['topic'], int(state.get('since') or time.time() - 43200))
-    except Exception as e:
-        state.update(at=int(time.time()), error='relay not read: %s' % (getattr(e, 'code', None) or type(e).__name__)); json.dump(state, open(a.state, 'w')); print(state['error']); sys.exit(0)
-    book = json.load(open(subs_path))
-    new = process(msgs, state, book, priv, cfg['codes'], lambda sub, payload: deliver(sub, payload, a.key, 86400), git_publish(subs_path))
-    if 'ping' in state: new['ping'] = state['ping']
-    json.dump(new, open(a.state, 'w')); print('inbox', json.dumps(new['last']))
+    refresh = lambda: subprocess.run(['git', 'pull', '-q', '--rebase', 'origin', 'main'], cwd=root, capture_output=True)
+    if a.watch:
+        def save(st):
+            json.dump(st, open(a.state, 'w')); print('inbox', json.dumps(st.get('last') or st.get('error')), flush=True); git_state(a.state)
+        watch(state, a.watch, max(5, a.every), lambda st: once(st, a.key, subs_path, refresh), save)
+        print('TIME_UP', flush=True)
+    else:
+        new, _ = once(state, a.key, subs_path)
+        json.dump(new, open(a.state, 'w')); print('inbox', json.dumps(new.get('last') or new.get('error')))

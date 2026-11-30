@@ -4,14 +4,17 @@ name: inbox
 # public half of the alert key and leaves it on a public relay; this reads the relay, opens them with the private
 # half from the cache, pushes a request to the owner's phone, and adds a phone that shows a valid access code to
 # push/subscribers.json. What it publishes about itself, on the branch inbox-state, is counts, times and message ids.
+#
+# It does not wait for a schedule: GitHub starts this repository's schedules hours late. One run keeps looking at the
+# relay every fifteen seconds for about five and a half hours and then starts the next run itself, the way the recorder
+# does. The schedule, the watchdog and the recorder's own handovers are only there to start it again if a run dies;
+# while one is running, any other waits its turn and at most one waits.
 on:
   schedule:
     - cron: '*/5 * * * *'
-  # GitHub can be slow to start a new schedule and runs schedules late when busy, so the inbox is also read each time
-  # the watchdog, whose schedule is long established, finishes a run. Reading twice does no harm.
   workflow_run:
-    workflows: ['watchdog']
-    types: [completed]
+    workflows: ['watchdog', 'recorder']
+    types: [requested, completed]
   workflow_dispatch:
   push:
     branches: [main]
@@ -19,6 +22,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: inbox
@@ -27,7 +31,7 @@ concurrency:
 jobs:
   read:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - name: The key
@@ -43,11 +47,10 @@ jobs:
           git config --global user.email "actions@users.noreply.github.com"
           mkdir -p "$RUNNER_TEMP/inbox"
           if git fetch -q --depth 1 origin inbox-state 2>/dev/null; then git show FETCH_HEAD:state.json > "$RUNNER_TEMP/inbox/state.json" || true; fi
-          python3 push/inbox.py --key .push --state "$RUNNER_TEMP/inbox/state.json" ${{ github.event_name == 'push' && '--ping' || '' }}
-      - name: Publish the state
+          python3 push/inbox.py --key .push --state "$RUNNER_TEMP/inbox/state.json" --watch 19800 --every 15 ${{ github.event_name == 'push' && '--ping' || '' }} | tee "$RUNNER_TEMP/inbox/run.log"
+      - name: Hand over
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test -s "$RUNNER_TEMP/inbox/state.json" || exit 0
-          REMOTE="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          cd "$RUNNER_TEMP/inbox" && git init -q -b inbox-state
-          git add state.json && git commit -q -m "inbox: state" && git push -q -f "$REMOTE" inbox-state
+          if grep -q TIME_UP "$RUNNER_TEMP/inbox/run.log" 2>/dev/null; then gh workflow run inbox.yml --ref "${{ github.ref_name }}"; fi
