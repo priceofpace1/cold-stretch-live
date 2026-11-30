@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=42';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=42';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=42';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=42';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=42';
-import { admit, findCode, normalize, remember, validEmail, requestAccess, setupAction } from './access.js?v=42';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=42';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=42';
-import { cardModel, drawCard } from './card.js?v=42';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=43';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=43';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=43';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=43';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=43';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol } from './access.js?v=43';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=43';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=43';
+import { cardModel, drawCard } from './card.js?v=43';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -1597,32 +1597,107 @@ function checkAlerts() {
 }
 
 /**
- * Push to a locked phone. Shown to a reader who has the site on their Home Screen, or who opened it with ?push=1;
- * enrolment is by hand for now, so it is not offered to every visitor. The alert itself is sent by the recorder's
- * workflow to the phones on its list.
+ * Push to a locked phone. The alert itself is sent by the recorder's workflow to the phones on its list. A phone joins
+ * the list by itself: turning push on leaves the phone's subscription and the reader's access code, sealed, for the
+ * inbox workflow (push/inbox.py), which adds the phone and sends it one alert to say so. On an iPhone push only
+ * exists for a site opened from the Home Screen, so there it is two steps, and the strip at the top of the board
+ * walks through them.
  */
-const PUSH = { key: (SITE.push && SITE.push.key) || '', now: null, why: '', busy: false,
-  wanted: (() => { try { const q = new URLSearchParams(location.search).get('push'); if (q === '1' || q === '0') localStorage.setItem('csl.push', q); return localStorage.getItem('csl.push') === '1'; } catch { return false; } })() };
+const PIPE = (SITE.access && SITE.access.pipe) || null;
+const PUSH = { key: (SITE.push && SITE.push.key) || '', now: null, why: '', busy: false, note: '', open: false };
+const myCode = () => { const c = remembered((() => { try { return localStorage; } catch { return null; } })()); return c && c !== 'device' ? c : ''; };
+const prettyCode = (n) => (n.length === 16 ? `${n.slice(0, 4)}-${n.slice(4, 8)}-${n.slice(8, 12)}-${n.slice(12)}` : n);
+const HERE = COARSE || isIOS() ? 'this phone' : 'this computer';
+/** Adds this phone to the alert list, once. 'sent', 'known' (already added), 'manual' (no code on this device), 'none' or 'failed'. */
+async function enrolHere() {
+  const code = myCode();
+  if (!code) return 'manual';
+  try {
+    const r = await navigator.serviceWorker.getRegistration(), sub = r ? await r.pushManager.getSubscription() : null;
+    if (!sub) return 'none';
+    const mark = sub.endpoint.slice(-32);
+    if (localStorage.getItem('csl.push-sent') === mark) return 'known';
+    const ok = await enrol(PIPE, PUSH.key, code, sub);
+    if (ok) localStorage.setItem('csl.push-sent', mark);
+    return ok ? 'sent' : 'failed';
+  } catch { return 'failed'; }
+}
+const enrolled = () => { try { return !!localStorage.getItem('csl.push-sent'); } catch { return false; } };
+/**
+ * While the Home Screen steps are open on an iPhone, the reader's code rides in the address, because the app made by
+ * Add to Home Screen starts at the address it was added from and keeps its own memory; otherwise the app would open
+ * at the door. The manifest without a start address is what lets the address through. Closed, both are put back.
+ */
+function carryCode(on) {
+  const code = myCode(), link = document.querySelector('link[rel="manifest"]');
+  try {
+    const u = new URL(location.href), carry = on && !!code && isIOS() && !isInstalled();
+    if (carry) u.searchParams.set('code', prettyCode(code)); else u.searchParams.delete('code');
+    if (link) link.setAttribute('href', carry ? 'manifest-ios.webmanifest' : 'manifest.webmanifest');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+  } catch { /* the app will ask for the code once */ }
+}
 async function refreshPush() { PUSH.now = await pushState(PUSH.key); renderPush(); }
+async function turnPushOn() {
+  PUSH.busy = true; PUSH.why = ''; PUSH.note = ''; renderPush();
+  const r = await pushOn(PUSH.key);
+  PUSH.why = r.why || ''; PUSH.now = r.state === 'on' ? r : await pushState(PUSH.key);
+  if (PUSH.now.state === 'on') { const e = await enrolHere(); PUSH.note = e === 'known' ? 'sent' : e; }
+  PUSH.busy = false; renderPush();
+}
+const PUSH_NOTE = {
+  sent: () => `Alerts are on. A test alert arrives on ${HERE} within about ten minutes, and every signal after that.`,
+  failed: () => `Notifications are allowed, but ${HERE} could not be added to the list just now. It tries again each time you open the site.`,
+};
 function renderPush() {
-  const box = $('#push-box'), st = PUSH.now ? PUSH.now.state : 'off', show = !!PUSH.key && (isInstalled() || PUSH.wanted || st === 'on' || st === 'install') && st !== 'off';
+  const box = $('#push-box'), st = PUSH.now ? PUSH.now.state : 'off', show = !!PUSH.key && st !== 'off' && st !== 'unsupported';
+  renderNudge();
   box.hidden = !show;
   if (!show) return;
+  const manual = st === 'on' && !myCode() && !enrolled() && new URLSearchParams(location.search).get('push') === 'code'; // enrolment by hand, kept as a way in
   const words = {
-    install: 'On an iPhone, push comes from the app on your Home Screen. Three steps:',
-    unsupported: 'This browser cannot receive push.',
-    blocked: 'Notifications are blocked for The Price of Pace in this phone’s settings. Allow them there, then come back.',
-    ready: 'One tap, then allow notifications. A signal then reaches this phone as it is logged, with the call, the price and how far the price can slip.',
-    on: 'Push is switched on here. Last step: copy this phone’s code and send it in, so the phone is added to the list. A test alert arrives when it is.',
+    install: 'On an iPhone, alerts come from the app on your Home Screen. Two steps:',
+    blocked: `Notifications are blocked for The Price of Pace in the settings of ${HERE}. Allow them there, then come back.`,
+    ready: `One tap, then allow notifications. Every signal then reaches ${HERE} as it is logged, with the call, the price and how far the price can slip.`,
+    on: manual ? 'Push is switched on here. Copy this phone’s code and send it in, so the phone is added to the list.' : `Push is on for ${HERE}.`,
   };
-  $('#push-status').textContent = PUSH.why || words[st] || '';
+  $('#push-status').textContent = PUSH.why || (PUSH_NOTE[PUSH.note] ? PUSH_NOTE[PUSH.note]() : '') || words[st] || '';
   $('#push-steps').hidden = st !== 'install';
   $('#push-on').hidden = st !== 'ready'; $('#push-on').disabled = PUSH.busy;
-  $('#push-copy').hidden = st !== 'on'; $('#push-off').hidden = st !== 'on';
-  $('#push-code').hidden = st !== 'on'; $('#push-code').value = st === 'on' ? PUSH.now.code : '';
+  $('#push-copy').hidden = !manual; $('#push-off').hidden = st !== 'on';
+  $('#push-code').hidden = !manual; $('#push-code').value = manual ? PUSH.now.code : '';
 }
-$('#push-on').addEventListener('click', async () => { PUSH.busy = true; PUSH.why = ''; renderPush(); const r = await pushOn(PUSH.key); PUSH.busy = false; PUSH.why = r.why || ''; PUSH.now = r.state === 'on' ? r : await pushState(PUSH.key); renderPush(); });
-$('#push-off').addEventListener('click', async () => { await pushOff(); PUSH.why = ''; await refreshPush(); });
+/** The strip at the top of the board: the one or two steps to live alerts, for a reader who has not taken them. */
+function renderNudge() {
+  const el = $('#nudge'), st = PUSH.now ? PUSH.now.state : 'off';
+  let off = false; try { off = localStorage.getItem('csl.nudge') === 'no'; } catch { off = false; }
+  const note = PUSH_NOTE[PUSH.note] ? PUSH_NOTE[PUSH.note]() : '';
+  const mode = !PUSH.key || !PIPE ? '' : note ? 'note' : PUSH.why ? 'why' : off ? '' : st === 'install' ? 'install' : st === 'ready' && (myCode() || isInstalled()) ? 'ready' : st === 'blocked' && isInstalled() ? 'blocked' : '';
+  el.hidden = !mode;
+  if (!mode) return;
+  const lead = `Get every signal on ${HERE} the moment it is logged, even with the screen locked.`;
+  $('#nudge-say').textContent = mode === 'note' ? note : mode === 'why' ? PUSH.why : mode === 'blocked' ? `Notifications are blocked for The Price of Pace in the settings of ${HERE}. Allow them there, then come back.` : mode === 'install' && PUSH.open ? 'Two steps, about twenty seconds:' : lead;
+  $('#nudge-steps').hidden = !(mode === 'install' && PUSH.open);
+  $('#nudge-hint').hidden = !(mode === 'install' && PUSH.open && PUSH.copied);
+  const go = $('#nudge-go'), no = $('#nudge-no');
+  go.hidden = mode === 'blocked' || mode === 'why'; go.disabled = PUSH.busy;
+  go.textContent = mode === 'note' ? 'OK' : mode === 'install' ? (PUSH.open ? 'Done' : 'Set up alerts') : PUSH.busy ? 'Turning on' : 'Turn on alerts';
+  no.hidden = mode === 'note' || (mode === 'install' && PUSH.open);
+  el.dataset.mode = mode;
+}
+$('#nudge-go').addEventListener('click', async () => {
+  const mode = $('#nudge').dataset.mode;
+  if (mode === 'note') { PUSH.note = ''; renderPush(); return; }
+  if (mode === 'install') {
+    PUSH.open = !PUSH.open; carryCode(PUSH.open);
+    if (PUSH.open && myCode()) { try { await navigator.clipboard.writeText(prettyCode(myCode())); PUSH.copied = true; } catch { PUSH.copied = false; } }
+    renderNudge(); return;
+  }
+  await turnPushOn();
+});
+$('#nudge-no').addEventListener('click', () => { try { localStorage.setItem('csl.nudge', 'no'); } catch { /* it comes back next visit */ } PUSH.why = ''; renderNudge(); });
+$('#push-on').addEventListener('click', turnPushOn);
+$('#push-off').addEventListener('click', async () => { await pushOff(); try { localStorage.removeItem('csl.push-sent'); } catch { /* nothing kept */ } PUSH.why = ''; PUSH.note = ''; await refreshPush(); });
 $('#push-copy').addEventListener('click', async () => {
   const code = $('#push-code'), btn = $('#push-copy');
   try { await navigator.clipboard.writeText(code.value); } catch { code.focus(); code.select(); try { document.execCommand('copy'); } catch { /* the reader can copy it by hand */ } }
@@ -1729,18 +1804,24 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- the front door ---------- */
+const COOKIE = 'pop_access';
+const cookieCode = () => { const m = document.cookie.match(/(?:^|;\s*)pop_access=([A-Za-z0-9]+)/); return m ? m[1] : ''; };
+const keepCookie = (code) => { try { document.cookie = `${COOKIE}=${code}; Max-Age=31536000; Path=/; Secure; SameSite=Lax`; } catch { /* storage alone remembers */ } };
 /**
  * Shows the door and waits for a code that is on the list. It draws three figures from the public record so a
- * newcomer can see what is behind it, takes an email address as a request for access where the site has somewhere
- * to send one, and resolves once a good code has been entered.
+ * newcomer can see what is behind it, takes an email address as a request for access (sealed, for the owner to
+ * review; see js/access.js), and resolves once a good code has been entered.
  */
-function showGate(door, setup = false) {
-  const gate = $('#gate'), ask = $('#gate-ask'), url = (SITE.access.request && SITE.access.request.url) || '';
+function showGate(door) {
+  const gate = $('#gate'), ask = $('#gate-ask'), say = $('#gate-ask-say'), can = !!(PIPE && PIPE.topic && PUSH.key);
+  let asked = 0; try { asked = Number(localStorage.getItem('csl.asked')) || 0; } catch { asked = 0; }
+  const recent = asked > 0 && Date.now() - asked < 3 * 86400000;
   gate.hidden = false;
-  if (setup) setupInbox(door);
-  ask.hidden = !url;
-  $('#gate-ask-say').textContent = url ? '' : 'Access is by invitation for now. If someone sent you here, ask them for a code.';
-  if (door.linked) $('#gate-code-say').textContent = 'The code in that link is not on the list.';
+  ask.hidden = !can || recent;
+  say.textContent = !can ? 'Access is by invitation for now. If someone sent you here, ask them for a code.'
+    : recent ? `Your request was sent on ${new Date(asked).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. If you are approved, your personal code arrives by email.`
+      : 'Requests are reviewed by hand. If you are approved, your personal code arrives by email.';
+  $('#gate-code-say').textContent = door.linked ? 'The code in that link is not on the list.' : isInstalled() ? 'First time in the app? Enter your code once more here. The app keeps its own memory.' : '';
   getJSON(`${DATA}ledger.json`, { retries: 0 }).then((rows) => {
     S.ledger = rows; const x = statsOf(counted());
     if (x.n < 10) return;
@@ -1749,43 +1830,23 @@ function showGate(door, setup = false) {
   }).catch(() => {});
   ask.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const email = $('#gate-email').value.trim(), say = $('#gate-ask-say'), btn = ask.querySelector('button');
+    const email = $('#gate-email').value.trim(), btn = ask.querySelector('button');
     if ($('#gate-hp').value) { say.textContent = 'Request sent.'; return; } // a field no person fills in
     if (!validEmail(email)) { say.textContent = 'That does not look like an email address.'; $('#gate-email').focus(); return; }
     btn.disabled = true; say.textContent = 'Sending.';
-    const ok = await requestAccess(url, email);
+    const ok = await requestAccess(PIPE, PUSH.key, email);
     btn.disabled = false;
-    say.textContent = ok ? 'Request sent. Approval is by hand, so allow a day. If you are approved, a personal code comes back to that address.' : 'That did not go through. Try again in a minute.';
-    if (ok) { $('#gate-email').value = ''; ask.hidden = true; }
+    say.textContent = ok ? 'Request sent. If you are approved, your personal code arrives at that address, usually within a day.' : 'That did not go through. Try again in a minute.';
+    if (ok) { $('#gate-email').value = ''; ask.hidden = true; try { localStorage.setItem('csl.asked', String(Date.now())); } catch { /* asked again next visit */ } }
   });
   return new Promise((resolve) => {
     $('#gate-code-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const code = $('#gate-code').value; let hit = null;
       try { hit = await findCode(code, SITE.access.codes); } catch { $('#gate-code-say').textContent = 'This browser could not check the code. Open https://priceofpace.com in a current browser.'; return; }
-      if (!hit) { $('#gate-code-say').textContent = normalize(code).length ? 'That code is not on the list. Check it against the email it came in.' : 'Type the code from your email.'; $('#gate-code').focus(); return; }
+      if (!hit) { $('#gate-code-say').textContent = normalize(code).length ? 'That code is not on the list. Check it against the message it came in.' : 'Type the code you were sent.'; $('#gate-code').focus(); return; }
       remember(localStorage, normalize(code)); resolve(hit);
     });
-  });
-}
-
-/**
- * One-time setup, reached at ?setup=requests: the owner types the address that access requests should arrive at and
- * the page makes the first submission to the form relay from this site, which is what starts the relay's activation.
- * The address goes from the owner's browser to the relay and nowhere else; it is never in the site or its code.
- */
-function setupInbox(door) {
-  const form = $('#gate-setup'), say = $('#gate-setup-say');
-  form.hidden = false; say.hidden = false;
-  say.innerHTML = 'For the site’s owner. The address is sent to the form relay only and is never shown on the site. <a href="./">Back to the site</a>';
-  if (door.in) { $('#gate-code-form').hidden = true; $('#gate-ask').hidden = true; $('#gate-ask-say').hidden = true; $('#gate-code-say').hidden = true; }
-  // The form posts itself, in a new tab, as an ordinary submission the reader made: the address field has no name, so it
-  // travels only as the relay's own address for this inbox.
-  form.addEventListener('submit', (e) => {
-    const action = setupAction($('#gate-setup-email').value);
-    if (!action) { e.preventDefault(); say.textContent = 'That does not look like an email address.'; return; }
-    form.action = action;
-    say.innerHTML = 'Sent, in a new tab. The relay now emails that address an activation link. Open it, and the relay gives you a short random string in place of the address. Send that string back and requests are switched on. <a href="./">Back to the site</a>';
   });
 }
 
@@ -1793,15 +1854,17 @@ function setupInbox(door) {
   // Private preview: a personal code, or a phone that already gets push alerts, and nothing loads before that.
   const gated = document.documentElement.dataset.gate === 'on';
   const door = await admit({ on: gated, codes: SITE.access.codes, store: (() => { try { return localStorage; } catch { return null; } })(), search: location.search,
-    devicePush: async () => (await pushState((SITE.push && SITE.push.key) || '')).state === 'on' });
+    devicePush: async () => (await pushState(PUSH.key)).state === 'on', cookie: cookieCode });
   if (door.linked) { try { const u = new URL(location.href); u.searchParams.delete('code'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch { /* the link stays as it is */ } }
-  const setup = new URLSearchParams(location.search).get('setup') === 'requests';
-  if (!door.in || setup) await showGate(door, setup);
+  if (!door.in) await showGate(door);
+  if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=42')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=43')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   await applyRoute();
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   setInterval(renderPulse, 5000);
+  // Live alerts: where this device stands, and a phone that turned push on but was not yet added tries again.
+  refreshPush().then(async () => { if (PUSH.now && PUSH.now.state === 'on' && !enrolled() && myCode()) { const e = await enrolHere(); if (e === 'sent') { PUSH.note = 'sent'; renderPush(); } } }).catch(() => {});
 })();

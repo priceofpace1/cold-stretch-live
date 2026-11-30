@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normalize, hashCode, findCode, admit, remembered, validEmail, requestAccess, setupAction } from '../js/access.js';
+import { normalize, hashCode, findCode, admit, remembered, validEmail, requestAccess, enrol, seal } from '../js/access.js';
 import { SITE } from '../js/site.js';
 
 const mem = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
@@ -50,19 +50,44 @@ test('a phone that already gets push alerts is let in without a code, for as lon
   assert.equal((await admit({ on: true, codes, store: mem(), devicePush: async () => { throw new Error('no worker'); } })).in, false);
 });
 
-test('an access request is posted only for a real address, and failure is reported', async () => {
+test('an access request is sealed before it leaves, and is sent only for a real address', async () => {
   for (const ok of ['a@b.co', ' reader@example.com ']) assert.ok(validEmail(ok), ok);
   for (const bad of ['', 'nobody', 'a@b', 'a b@c.com', '<x>@y.com', `${'a'.repeat(200)}@b.com`]) assert.ok(!validEmail(bad), bad);
-  let sent = null;
-  assert.equal(await requestAccess('https://example.test/in', 'reader@example.com', async (u, o) => { sent = { u, body: JSON.parse(o.body) }; return { ok: true }; }), true);
-  assert.equal(sent.u, 'https://example.test/in'); assert.equal(sent.body.email, 'reader@example.com');
-  assert.equal(await requestAccess('', 'reader@example.com', async () => ({ ok: true })), false, 'nowhere to send it');
-  assert.equal(await requestAccess('https://example.test/in', 'reader@example.com', async () => ({ ok: true, json: async () => ({ success: 'true' }) })), true);
-  assert.equal(await requestAccess('https://example.test/in', 'reader@example.com', async () => ({ ok: true, json: async () => ({ success: 'false', message: 'needs activation' }) })), false, 'a 200 that says no is a no');
-  assert.equal(setupAction(' reader@example.com '), 'https://formsubmit.co/reader@example.com');
-  for (const bad of ['nobody', 'a/b@example.com', 'a@example.com?x=1', 'a#b@example.com']) assert.equal(setupAction(bad), '', bad);
-  assert.equal(await requestAccess('https://example.test/in', 'nobody', async () => ({ ok: true })), false);
-  assert.equal(await requestAccess('https://example.test/in', 'reader@example.com', async () => { throw new Error('offline'); }), false);
+  // a stand-in for the alert key: its public half seals, its private half opens, as push/inbox.py does
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const b64 = (b) => Buffer.from(b).toString('base64url'), key = b64(await crypto.subtle.exportKey('raw', pair.publicKey));
+  const open = async (env) => {
+    const raw = Buffer.from(env.slice(3), 'base64url'), eph = await crypto.subtle.importKey('raw', raw.subarray(0, 65), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: eph }, pair.privateKey, 256), info = new TextEncoder().encode('pop-inbox-v1');
+    const aes = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: raw.subarray(0, 65), info }, await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.subarray(65, 77), additionalData: info }, aes, raw.subarray(77))));
+  };
+  const pipe = { relay: 'https://relay.example.test', topic: 'pop-test' };
+  let sent = null; const take = async (u, o) => { sent = { u, body: o.body, method: o.method }; return { ok: true }; };
+  assert.equal(await requestAccess(pipe, key, ' reader@example.com ', take), true);
+  assert.equal((sent.u, sent.u), 'https://relay.example.test/pop-test'); assert.equal(sent.method, 'POST');
+  assert.match(sent.body, /^v1\.[A-Za-z0-9_-]+$/); assert.ok(!sent.body.includes('reader'), 'the address is not readable on the relay');
+  const msg = await open(sent.body); assert.equal(msg.t, 'request'); assert.equal(msg.email, 'reader@example.com'); assert.ok(msg.at > 0);
+  assert.notEqual(await seal({ a: 1 }, key), await seal({ a: 1 }, key), 'no two envelopes are alike');
+  sent = null;
+  assert.equal(await requestAccess(pipe, key, 'nobody', take), false); assert.equal(sent, null);
+  assert.equal(await requestAccess({ relay: '', topic: '' }, key, 'reader@example.com', take), false, 'nowhere to leave it');
+  assert.equal(await requestAccess(pipe, key, 'reader@example.com', async () => ({ ok: false })), false, 'the relay refused');
+  assert.equal(await requestAccess(pipe, key, 'reader@example.com', async () => { throw new Error('offline'); }), false);
+  // a phone's enrolment carries its subscription and the reader's code, and nothing is sent without both
+  const sub = { toJSON: () => ({ endpoint: 'https://web.push.apple.com/Q', expirationTime: null, keys: { p256dh: 'pp', auth: 'aa' } }) };
+  assert.equal(await enrol(pipe, key, 'pace-test-0000-code', sub, take), true);
+  assert.deepEqual((({ at, ...rest }) => rest)(await open(sent.body)), { t: 'enroll', code: 'PACETEST0000CODE', sub: { endpoint: 'https://web.push.apple.com/Q', keys: { p256dh: 'pp', auth: 'aa' } } });
+  sent = null;
+  assert.equal(await enrol(pipe, key, 'device', sub, take), false); assert.equal(await enrol(pipe, key, CODE, null, take), false); assert.equal(sent, null);
+});
+
+test('a code kept in a cookie lets the reader in when the browser storage is new, as in a freshly installed app', async () => {
+  const codes = await list(CODE), st = mem();
+  const d = await admit({ on: true, codes, store: st, cookie: () => 'PACETEST0000CODE' });
+  assert.deepEqual([d.in, d.how], [true, 'code']); assert.equal(remembered(st), 'PACETEST0000CODE');
+  assert.equal((await admit({ on: true, codes, store: mem(), cookie: () => 'PACENOPE00000000' })).in, false);
+  assert.equal((await admit({ on: true, codes, store: mem(), cookie: () => { throw new Error('no cookies'); } })).in, false);
 });
 
 test('the site lists hashes, not codes, and the page hides itself until the door has decided', () => {

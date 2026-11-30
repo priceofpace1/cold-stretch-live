@@ -28,11 +28,13 @@ export const validEmail = (a) => typeof a === 'string' && a.length <= 200 && /^[
  * before) or 'device' (a phone with push alerts on). A remembered code is checked again on every visit, so taking a
  * code off the list shuts its holder out the next time they open the site.
  */
-export async function admit({ on, codes, store, search = '', devicePush = null }) {
+export async function admit({ on, codes, store, search = '', devicePush = null, cookie = null }) {
   if (!on) return { in: true, how: 'open' };
   const linked = new URLSearchParams(search).get('code');
   if (linked) { let hit = null; try { hit = await findCode(linked, codes); } catch { hit = null; } if (hit) { remember(store, normalize(linked)); return { in: true, how: 'code', id: hit.id, linked: true }; } }
-  const kept = remembered(store);
+  // Two memories: the browser's storage, and a cookie, which some systems carry over when a site becomes an app.
+  let kept = remembered(store);
+  if (!kept && cookie) { try { kept = normalize(cookie()); } catch { kept = ''; } if (kept) remember(store, kept); }
   if (kept && kept !== 'device') {
     // A code that could not be checked at all (a browser with no hashing, say) is kept for the next visit, not thrown away.
     let hit; try { hit = await findCode(kept, codes); } catch { return { in: false, linked: !!linked, unchecked: true }; }
@@ -44,17 +46,35 @@ export async function admit({ on, codes, store, search = '', devicePush = null }
   return { in: false, linked: !!linked };
 }
 
-/** Sends an access request to the address the site is configured with. Resolves true when it was accepted. */
-export async function requestAccess(url, email, fetchImpl = fetch) {
-  if (!url || !validEmail(email)) return false;
-  try {
-    const r = await fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ email: email.trim(), _subject: 'The Price of Pace: access request', message: `Access request for The Price of Pace from ${email.trim()}.`, _template: 'table', _captcha: 'false' }) });
-    if (!r.ok) return false;
-    // The relay answers 200 even when it refuses, and says which in the body.
-    let said = null; try { said = await r.json(); } catch { said = null; }
-    return !said || said.success === true || said.success === 'true';
-  } catch { return false; }
+const te = new TextEncoder(), INFO = 'pop-inbox-v1';
+const fromB64 = (s) => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const toB64 = (b) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/**
+ * Seals a message so that only the holder of the alert key's private half can read it: a one-time key agreement on
+ * the same curve, then AES-GCM. The site has no server, so what a reader sends is left on a public relay; sealed,
+ * the relay and anyone watching it see only that something was sent. push/inbox.py opens it.
+ */
+export async function seal(msg, key) {
+  const pub = await crypto.subtle.importKey('raw', fromB64(key), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const ephRaw = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, eph.privateKey, 256);
+  const aes = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: ephRaw, info: te.encode(INFO) }, await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: te.encode(INFO) }, aes, te.encode(JSON.stringify(msg))));
+  const out = new Uint8Array(ephRaw.length + 12 + ct.length); out.set(ephRaw); out.set(nonce, ephRaw.length); out.set(ct, ephRaw.length + 12);
+  return `v1.${toB64(out)}`;
 }
-
-/** The relay's address for a first, activating submission, or '' if the address would not make a safe one. */
-export const setupAction = (email) => (validEmail(email) && !/[\/?#%&]/.test(email) ? `https://formsubmit.co/${email.trim()}` : '');
+/** Leaves one sealed message for the inbox. `pipe` is { relay, topic } from the site's settings. True if the relay took it. */
+export async function leave(pipe, key, msg, fetchImpl = fetch) {
+  if (!pipe || !pipe.relay || !pipe.topic || !key) return false;
+  try { return (await fetchImpl(`${pipe.relay}/${pipe.topic}`, { method: 'POST', body: await seal({ ...msg, at: Date.now() }, key) })).ok; } catch { return false; }
+}
+/** An access request: the address, sealed, for the owner to review. */
+export const requestAccess = (pipe, key, email, fetchImpl = fetch) => (validEmail(email) ? leave(pipe, key, { t: 'request', email: email.trim() }, fetchImpl) : Promise.resolve(false));
+/** Adds this phone to the alert list: its push subscription and the reader's access code, sealed. */
+export const enrol = (pipe, key, code, sub, fetchImpl = fetch) => {
+  const j = sub && typeof sub.toJSON === 'function' ? sub.toJSON() : sub;
+  if (!j || !j.endpoint || !j.keys || normalize(code).length < 10) return Promise.resolve(false);
+  return leave(pipe, key, { t: 'enroll', code: normalize(code), sub: { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } } }, fetchImpl);
+};

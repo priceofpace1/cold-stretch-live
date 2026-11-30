@@ -1,0 +1,48 @@
+name: inbox
+
+# Collects what readers leave for the site: access requests and phone enrolments. The page seals each one to the
+# public half of the alert key and leaves it on a public relay; this reads the relay, opens them with the private
+# half from the cache, pushes a request to the owner's phone, and adds a phone that shows a valid access code to
+# push/subscribers.json. What it publishes about itself, on the branch inbox-state, is counts, times and message ids.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/inbox-check']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: inbox
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: The key
+        uses: actions/cache/restore@v4
+        with:
+          path: .push
+          key: push-key-v1
+          fail-on-cache-miss: true
+      - name: Read the inbox
+        run: |
+          python3 -m pip install --quiet --break-system-packages "pywebpush==2.5.0"
+          git config --global user.name "cbb-recorder"
+          git config --global user.email "actions@users.noreply.github.com"
+          mkdir -p "$RUNNER_TEMP/inbox"
+          if git fetch -q --depth 1 origin inbox-state 2>/dev/null; then git show FETCH_HEAD:state.json > "$RUNNER_TEMP/inbox/state.json" || true; fi
+          python3 push/inbox.py --key .push --state "$RUNNER_TEMP/inbox/state.json" ${{ github.event_name == 'push' && '--ping' || '' }}
+      - name: Publish the state
+        if: always()
+        run: |
+          test -s "$RUNNER_TEMP/inbox/state.json" || exit 0
+          REMOTE="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          cd "$RUNNER_TEMP/inbox" && git init -q -b inbox-state
+          git add state.json && git commit -q -m "inbox: state" && git push -q -f "$REMOTE" inbox-state

@@ -13,7 +13,6 @@
     {
       "id": "device-2",
       "added": "2026-11-29",
-      "new": true,
       "endpoint": "https://web.push.apple.com/QHOoQqEs8Y9cZOMSD2ckmF7a1RwZzrSrPEE99FmXTHbkmfOOF8dbBgVfREtIA7nJaRD4hakqr0fRN8DuCbMLjZqVLkjRYgAiRBboZUZjrNowPFXmyDofk-43UwcAkFNK47RbRoI6X7U5KWd4A5DBNgimVsw8pE0In_mUhk5zjeo",
       "keys": {
         "p256dh": "BMZIrc4nTrZ93DExzLT9WwXCqeDu3ekVZttZ4f9ApxL4TbE3w7difZu0OdiNCEA6fwsnVe7zd5JYd_nt3GD1O1U",

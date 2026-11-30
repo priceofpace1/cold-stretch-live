@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=42">
+<link rel="stylesheet" href="css/app.css?v=43">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -46,12 +46,6 @@
       <input type="text" id="gate-hp" name="company" tabindex="-1" autocomplete="off" aria-hidden="true" class="gate-hp">
     </form>
     <p class="gate-note" id="gate-ask-say" aria-live="polite"></p>
-    <form class="gate-form" id="gate-setup" method="POST" target="_blank" rel="noopener" novalidate hidden>
-      <label for="gate-setup-email">Set up the request inbox</label>
-      <div class="gate-row"><input type="email" id="gate-setup-email" autocomplete="email" inputmode="email" placeholder="Where requests should arrive"><button type="submit" class="key is-primary">Send activation</button></div>
-      <input type="hidden" name="name" value="The Price of Pace"><input type="hidden" name="message" value="First submission, sent to switch on access requests from priceofpace.com."><input type="hidden" name="_subject" value="The Price of Pace: access requests, setup"><input type="hidden" name="_captcha" value="false"><input type="hidden" name="_template" value="table">
-    </form>
-    <p class="gate-note" id="gate-setup-say" aria-live="polite" hidden></p>
     <form class="gate-form" id="gate-code-form" novalidate>
       <label for="gate-code">Have a code?</label>
       <div class="gate-row"><input type="text" id="gate-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PACE-0000-0000-0000"><button type="submit" class="key">Enter</button></div>
@@ -96,11 +90,19 @@
         <button type="button" class="key" data-share="board">Share</button>
       </div>
     </div>
+    <aside class="nudge" id="nudge" aria-label="Live alerts" hidden>
+      <div class="nudge-main">
+        <p class="nudge-say" id="nudge-say"></p>
+        <ol class="nudge-steps" id="nudge-steps" hidden><li>Tap the Share button, then “Add to Home Screen”.</li><li>Open The Price of Pace from your Home Screen and tap “Turn on alerts”.</li></ol>
+        <p class="nudge-hint" id="nudge-hint" hidden>Your code is copied, in case the app asks for it.</p>
+      </div>
+      <p class="nudge-act"><button type="button" class="key is-primary" id="nudge-go">Turn on alerts</button><button type="button" class="key" id="nudge-no">Not now</button></p>
+    </aside>
     <section class="alerts" id="alerts-panel" aria-label="Alerts in this browser" hidden>
       <div class="push-box" id="push-box" hidden>
         <h2>Push to this phone, even when it is locked</h2>
         <p class="note" id="push-status" aria-live="polite"></p>
-        <ol class="push-steps" id="push-steps" hidden><li>In Safari, tap the Share button.</li><li>Choose Add to Home Screen.</li><li>Open The Price of Pace from the Home Screen, tap Alerts, and turn on push.</li></ol>
+        <ol class="push-steps" id="push-steps" hidden><li>Tap the Share button, then “Add to Home Screen”.</li><li>Open The Price of Pace from your Home Screen and tap “Turn on alerts”.</li></ol>
         <p class="alerts-actions"><button type="button" class="key is-primary" id="push-on" hidden>Turn on push</button><button type="button" class="key is-primary" id="push-copy" hidden>Copy this phone’s code</button><button type="button" class="key" id="push-off" hidden>Turn push off</button></p>
         <textarea class="push-code" id="push-code" readonly rows="3" aria-label="This phone’s code" hidden></textarea>
       </div>
@@ -490,7 +492,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=42"></script>
+<script type="module" src="js/app.js?v=43"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

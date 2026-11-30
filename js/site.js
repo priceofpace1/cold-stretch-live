@@ -31,15 +31,21 @@ export const SITE = {
   alerts: { label: 'Get alerts', url: '' },
   // The front door (js/access.js). The switch is data-gate on the <html> element, so the page can hide itself before
   // any script loads. `codes` are the hashes of the personal codes in use; a code is taken away by deleting its line.
-  // `request.url` is where an access request is posted; empty, and the door asks for a code only.
   access: {
     codes: [
     { id: 'c01', h: 'bffaa3fa810a4575601d7794dc7b3e5ee49c290fc31d65adeab8fd86ab665d60' },
     { id: 'c02', h: '5244f38289640573993115290c3acb6e830e17ffb2dc631a34a21a35b9b059ca' },
     { id: 'c03', h: 'fc2038eefe59f7fdf42125ebac4ea052de67aa3db9024013490de89266e61e20' },
     { id: 'c04', h: 'b041cf635b38650e4fc576fc9f4760a179aaec79c09de0c74e36815a82f7449a' },
+    { id: 'c05', h: '858d2cb73ab718c7ea1fc89d605283c4c055ed9eef5640387ea41564a88ec2fe' },
+    { id: 'c06', h: '594f7396cd7eea7b4b1ed4cfc63db8d3a369af7a498f212db4666b0acb95040b' },
+    { id: 'c07', h: '40b1e2d6d7cb411fc6d2de1e8949d8bedc5e5f9839c7ee752b34206e08d11bce' },
+    { id: 'c08', h: 'c4ed7d6979fc7a51379aaf4637be250aaa5b9f44d6a8f08f3da96f1ece3040db' },
+    { id: 'c09', h: 'b545fbc86e525576698b3aaaaca1ddfc7aae530f2bad012b1900e5c6c7d289e2' },
+    { id: 'c10', h: 'a8dca4deae69d37702892f4810ff5f5aa38554438135b74a11ebe5b287bbc4ad' },
     ],
-    request: { url: '' },
+    // Where a reader's request or a phone's enrolment is left, sealed (js/access.js), for push/inbox.py to collect.
+    pipe: { relay: 'https://ntfy.sh', topic: 'pop-19f3aba8e48f3a5cf0d6dbbce4f1' },
   },
   // Push to a locked phone. `key` is the public half of the key the recorder's workflow signs alerts with; a phone
   // subscribes to it. The private half lives only in that workflow's cache. Empty switches push off everywhere.
