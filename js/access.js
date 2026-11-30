@@ -65,10 +65,21 @@ export async function seal(msg, key) {
   const out = new Uint8Array(ephRaw.length + 12 + ct.length); out.set(ephRaw); out.set(nonce, ephRaw.length); out.set(ct, ephRaw.length + 12);
   return `v1.${toB64(out)}`;
 }
-/** Leaves one sealed message for the inbox. `pipe` is { relay, topic } from the site's settings. True if the relay took it. */
-export async function leave(pipe, key, msg, fetchImpl = fetch) {
-  if (!pipe || !pipe.relay || !pipe.topic || !key) return false;
-  try { return (await fetchImpl(`${pipe.relay}/${pipe.topic}`, { method: 'POST', body: await seal({ ...msg, at: Date.now() }, key) })).ok; } catch { return false; }
+/** The relays a message may be left on, in the order they are tried. */
+export const relaysOf = (pipe) => (pipe && pipe.relay && pipe.topic ? [pipe.relay, ...(Array.isArray(pipe.also) ? pipe.also : [])].filter((r) => /^https:\/\/[a-z0-9.-]+$/.test(r)) : []);
+/**
+ * Leaves one sealed message for the inbox. `pipe` is { relay, topic, also } from the site's settings. Each relay is
+ * given a few seconds; the first to take the message ends it, so it is left once. True if one took it.
+ */
+export async function leave(pipe, key, msg, fetchImpl = fetch, wait = 8000) {
+  const relays = relaysOf(pipe);
+  if (!relays.length || !key) return false;
+  let body; try { body = await seal({ ...msg, at: Date.now() }, key); } catch { return false; }
+  for (const relay of relays) {
+    const stop = typeof AbortController === 'function' ? new AbortController() : null, timer = stop ? setTimeout(() => stop.abort(), wait) : null;
+    try { if ((await fetchImpl(`${relay}/${pipe.topic}`, { method: 'POST', body, signal: stop ? stop.signal : undefined })).ok) return true; } catch { /* the next relay */ } finally { if (timer) clearTimeout(timer); }
+  }
+  return false;
 }
 /** An access request: the address, sealed, for the owner to review. */
 export const requestAccess = (pipe, key, email, fetchImpl = fetch) => (validEmail(email) ? leave(pipe, key, { t: 'request', email: email.trim() }, fetchImpl) : Promise.resolve(false));

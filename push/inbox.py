@@ -60,7 +60,9 @@ def site_config(path=None):
     """The relay, the topic and the list of code hashes, read from the site's own settings so there is one copy of each."""
     src = open(path or os.path.join(HERE, '..', 'js', 'site.js'), encoding='utf-8').read()
     m = re.search(r"pipe:\s*\{\s*relay:\s*'(https://[^']+)',\s*topic:\s*'([A-Za-z0-9_-]{16,64})'", src)
-    return {'relay': m.group(1) if m else '', 'topic': m.group(2) if m else '',
+    also = re.search(r"pipe:\s*\{[^}]*?also:\s*\[([^\]]*)\]", src)
+    relays = ([m.group(1)] if m else []) + (re.findall(r"'(https://[a-z0-9.-]+)'", also.group(1)) if m and also else [])
+    return {'relay': m.group(1) if m else '', 'topic': m.group(2) if m else '', 'relays': relays,
             'codes': {h: i for i, h in re.findall(r"\{ id: '(c\d+)', h: '([0-9a-f]{64})' \}", src)}}
 def code_id(code, codes):
     norm = re.sub(r'[^A-Z0-9]', '', str(code or '').upper())
@@ -170,15 +172,22 @@ def once(state, key_dir, subs_path, refresh=None, read=read_relay, now=None):
     """
     cfg = site_config(); now = now or time.time()
     if not cfg['topic']: return dict(state, at=int(now), error='no inbox is configured'), False
-    try: msgs = read(cfg['relay'], cfg['topic'], int(state.get('since') or now - 43200))
-    except Exception as e:
-        return dict(state, at=int(now), error='relay not read: %s' % (getattr(e, 'code', None) or type(e).__name__)), False
+    # Every relay is read; a message keeps the number of the relay it was left on, so ids from different relays cannot
+    # collide. Two minutes of overlap covers relays whose clocks differ; `seen` stops anything being dealt with twice.
+    since = int(state.get('since') or now - 43200) - 120; msgs = []; down = []
+    for n, relay in enumerate(cfg.get('relays') or [cfg['relay']]):
+        try: msgs += [dict(m, id=m['id'] if n == 0 else '%d:%s' % (n, m['id'])) for m in read(relay, cfg['topic'], since)]
+        except Exception as e: down.append('%d %s' % (n, getattr(e, 'code', None) or type(e).__name__))
+    if len(down) == len(cfg.get('relays') or [cfg['relay']]):
+        return dict(state, at=int(now), error='relay not read: %s' % ', '.join(down)), False
+    msgs.sort(key=lambda m: (m['time'], m['id']))
     fresh = [m for m in msgs if m['id'] not in (state.get('seen') or [])]
     if fresh and refresh: refresh(); cfg = site_config()
     book = json.load(open(subs_path))
     new = process(msgs, state, book, private_key(key_dir), cfg['codes'], lambda sub, payload: deliver(sub, payload, key_dir, 86400), git_publish(subs_path), now=now)
     for k in ('ping', 'began', 'looks'):
         if k in state: new[k] = state[k]
+    if down: new['down'] = down
     return new, bool(fresh)
 
 def watch(state, seconds, every, look, save, clock=time.time, sleep=time.sleep, beat=600):

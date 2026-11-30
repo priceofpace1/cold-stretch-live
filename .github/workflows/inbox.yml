@@ -18,15 +18,17 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/inbox-check']
+    paths: ['.github/inbox-check', 'push/inbox.py', '.github/workflows/inbox.yml']
 
 permissions:
   contents: write
   actions: write
 
+# A push that changes the inbox (or .github/inbox-check) replaces the run in progress, so a new version takes over at
+# once. Anything else waits for the run in progress to finish.
 concurrency:
   group: inbox
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   read:

@@ -45,7 +45,8 @@ export const SITE = {
     { id: 'c10', h: 'a8dca4deae69d37702892f4810ff5f5aa38554438135b74a11ebe5b287bbc4ad' },
     ],
     // Where a reader's request or a phone's enrolment is left, sealed (js/access.js), for push/inbox.py to collect.
-    pipe: { relay: 'https://ntfy.sh', topic: 'pop-19f3aba8e48f3a5cf0d6dbbce4f1' },
+    // `also` are further relays of the same kind, tried in order if the first refuses or cannot be reached. The inbox reads them all.
+    pipe: { relay: 'https://ntfy.sh', topic: 'pop-19f3aba8e48f3a5cf0d6dbbce4f1', also: ['https://ntfy.adminforge.de', 'https://ntfy.envs.net'] },
   },
   // Push to a locked phone. `key` is the public half of the key the recorder's workflow signs alerts with; a phone
   // subscribes to it. The private half lives only in that workflow's cache. Empty switches push off everywhere.

@@ -74,6 +74,14 @@ test('an access request is sealed before it leaves, and is sent only for a real 
   assert.equal(await requestAccess({ relay: '', topic: '' }, key, 'reader@example.com', take), false, 'nowhere to leave it');
   assert.equal(await requestAccess(pipe, key, 'reader@example.com', async () => ({ ok: false })), false, 'the relay refused');
   assert.equal(await requestAccess(pipe, key, 'reader@example.com', async () => { throw new Error('offline'); }), false);
+  // A second relay takes what the first refuses, and the message is left once.
+  const two = { ...pipe, also: ['https://second.example.test', 'https://third.example.test', 'not a relay'] }, tried = [];
+  const firstRefuses = async (u) => { tried.push(new URL(u).host); return { ok: !u.startsWith(pipe.relay) }; };
+  assert.equal(await requestAccess(two, key, 'reader@example.com', firstRefuses), true);
+  assert.deepEqual(tried, [new URL(pipe.relay).host, 'second.example.test'], 'the third is not troubled once the second has it');
+  tried.length = 0;
+  assert.equal(await requestAccess(two, key, 'reader@example.com', async (u) => { tried.push(new URL(u).host); throw new Error('offline'); }), false);
+  assert.equal(tried.length, 3, 'every real relay is tried before giving up');
   // a phone's enrolment carries its subscription and the reader's code, and nothing is sent without both
   const sub = { toJSON: () => ({ endpoint: 'https://web.push.apple.com/Q', expirationTime: null, keys: { p256dh: 'pp', auth: 'aa' } }) };
   assert.equal(await enrol(pipe, key, 'pace-test-0000-code', sub, take), true);

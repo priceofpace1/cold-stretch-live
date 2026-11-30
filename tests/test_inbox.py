@@ -112,6 +112,12 @@ class Inbox(unittest.TestCase):
         try: st2, dealt2 = inbox.once(dict(st, looks=4), self.dir, subs, refresh=lambda: calls.append('refresh'), read=lambda relay, topic, since: self.msgs({'t': 'request', 'email': 'reader@example.com'}), now=1796000100)
         finally: inbox.deliver = real
         self.assertEqual((dealt2, calls, sent, st2['last']['requests'], st2['looks']), (True, ['refresh'], ['Access request: reader@example.com'], 1, 4))
+        cfg = inbox.site_config(); self.assertEqual(cfg['relays'][0], cfg['relay']); self.assertGreaterEqual(len(cfg['relays']), 2, 'there is a second relay')
+        def second_only(relay, topic, since):
+            if relay == cfg['relays'][0]: raise OSError('first relay down')
+            return self.msgs({'t': 'ping'}) if relay == cfg['relays'][1] else []
+        st4, dealt4 = inbox.once({}, self.dir, subs, read=second_only, now=1796000300)
+        self.assertEqual((dealt4, st4['seen'], st4['last']['pings'], len(st4['down'])), (True, ['1:m0'], 1, 1), 'a message left on the second relay is read while the first is down')
         def down(relay, topic, since): raise OSError('relay down')
         st3, dealt3 = inbox.once(st2, self.dir, subs, read=down, now=1796000200)
         self.assertEqual((dealt3, st3['seen'], 'relay not read' in st3['error']), (False, st2['seen'], True), 'a relay that cannot be read loses nothing')
