@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=44';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=44';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=44';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=44';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=44';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol } from './access.js?v=44';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=44';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=44';
-import { cardModel, drawCard } from './card.js?v=44';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=45';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=45';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=45';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=45';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=45';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol } from './access.js?v=45';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=45';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=45';
+import { cardModel, drawCard } from './card.js?v=45';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -1646,7 +1646,7 @@ async function turnPushOn() {
   PUSH.busy = false; renderPush();
 }
 const PUSH_NOTE = {
-  sent: () => `Alerts are on. A test alert arrives on ${HERE} within about ten minutes, and every signal after that.`,
+  sent: () => `Alerts are on. A test alert arrives on ${HERE} within a minute or so, and every signal after that.`,
   failed: () => `Notifications are allowed, but ${HERE} could not be added to the list just now. It tries again each time you open the site.`,
 };
 function renderPush() {
@@ -1859,7 +1859,7 @@ function showGate(door) {
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=44')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=45')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   await applyRoute();
