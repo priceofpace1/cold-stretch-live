@@ -7,6 +7,11 @@ name: inbox
 on:
   schedule:
     - cron: '*/5 * * * *'
+  # GitHub can be slow to start a new schedule and runs schedules late when busy, so the inbox is also read each time
+  # the watchdog, whose schedule is long established, finishes a run. Reading twice does no harm.
+  workflow_run:
+    workflows: ['watchdog']
+    types: [completed]
   workflow_dispatch:
   push:
     branches: [main]
