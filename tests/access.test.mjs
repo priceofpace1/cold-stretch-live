@@ -34,6 +34,14 @@ test('who is let in', async () => {
   assert.deepEqual([bad.in, bad.linked], [false, true]);
 });
 
+test('a remembered code that cannot be checked is kept, and the reader waits at the door', async () => {
+  const codes = await list(CODE), st = mem({ 'csl.access': 'PACETEST0000CODE' }), real = globalThis.crypto.subtle.digest;
+  globalThis.crypto.subtle.digest = async () => { throw new Error('no hashing here'); };
+  try { const d = await admit({ on: true, codes, store: st }); assert.deepEqual([d.in, d.unchecked], [false, true]); assert.equal(remembered(st), 'PACETEST0000CODE'); }
+  finally { globalThis.crypto.subtle.digest = real; }
+  assert.equal((await admit({ on: true, codes, store: st })).in, true);
+});
+
 test('a phone that already gets push alerts is let in without a code, for as long as push stays on', async () => {
   const codes = await list(CODE), st = mem();
   assert.equal((await admit({ on: true, codes, store: st, devicePush: async () => true })).how, 'device');

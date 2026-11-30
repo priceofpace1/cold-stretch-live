@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=39">
+<link rel="stylesheet" href="css/app.css?v=40">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -484,11 +484,17 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=39"></script>
+<script type="module" src="js/app.js?v=40"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {
     if (window.cslBooted) return;
+    var g = document.getElementById('gate');
+    if (document.documentElement.className.indexOf('gated') >= 0) {
+      // The door never drew itself: say so on it, rather than leave a blank page.
+      if (g && g.hidden) { g.hidden = false; document.getElementById('gate-code-say').textContent = 'The page did not finish loading. Reload to try again.'; }
+      return;
+    }
     var p = document.getElementById('pulse');
     p.className = 'pulse is-down';
     p.textContent = 'The page did not finish loading. Reload to try again.';

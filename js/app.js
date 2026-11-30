@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=39';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=39';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=39';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=39';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=39';
-import { admit, findCode, normalize, remember, validEmail, requestAccess } from './access.js?v=39';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=39';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=39';
-import { cardModel, drawCard } from './card.js?v=39';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=40';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=40';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=40';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=40';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=40';
+import { admit, findCode, normalize, remember, validEmail, requestAccess } from './access.js?v=40';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=40';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=40';
+import { cardModel, drawCard } from './card.js?v=40';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -1760,7 +1760,8 @@ function showGate(door) {
   return new Promise((resolve) => {
     $('#gate-code-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const code = $('#gate-code').value, hit = await findCode(code, SITE.access.codes);
+      const code = $('#gate-code').value; let hit = null;
+      try { hit = await findCode(code, SITE.access.codes); } catch { $('#gate-code-say').textContent = 'This browser could not check the code. Open https://priceofpace.com in a current browser.'; return; }
       if (!hit) { $('#gate-code-say').textContent = normalize(code).length ? 'That code is not on the list. Check it against the email it came in.' : 'Type the code from your email.'; $('#gate-code').focus(); return; }
       remember(localStorage, normalize(code)); resolve(hit);
     });
@@ -1775,7 +1776,7 @@ function showGate(door) {
   if (door.linked) { try { const u = new URL(location.href); u.searchParams.delete('code'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch { /* the link stays as it is */ } }
   if (!door.in) await showGate(door);
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=39')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=40')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   await applyRoute();

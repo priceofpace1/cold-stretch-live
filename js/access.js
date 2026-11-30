@@ -31,9 +31,14 @@ export const validEmail = (a) => typeof a === 'string' && a.length <= 200 && /^[
 export async function admit({ on, codes, store, search = '', devicePush = null }) {
   if (!on) return { in: true, how: 'open' };
   const linked = new URLSearchParams(search).get('code');
-  if (linked) { const hit = await findCode(linked, codes); if (hit) { remember(store, normalize(linked)); return { in: true, how: 'code', id: hit.id, linked: true }; } }
+  if (linked) { let hit = null; try { hit = await findCode(linked, codes); } catch { hit = null; } if (hit) { remember(store, normalize(linked)); return { in: true, how: 'code', id: hit.id, linked: true }; } }
   const kept = remembered(store);
-  if (kept && kept !== 'device') { const hit = await findCode(kept, codes); if (hit) return { in: true, how: 'code', id: hit.id }; forget(store); }
+  if (kept && kept !== 'device') {
+    // A code that could not be checked at all (a browser with no hashing, say) is kept for the next visit, not thrown away.
+    let hit; try { hit = await findCode(kept, codes); } catch { return { in: false, linked: !!linked, unchecked: true }; }
+    if (hit) return { in: true, how: 'code', id: hit.id };
+    forget(store);
+  }
   if (devicePush) { let ok = false; try { ok = await devicePush(); } catch { ok = false; } if (ok) { remember(store, 'device'); return { in: true, how: 'device' }; } }
   if (kept === 'device') forget(store);
   return { in: false, linked: !!linked };
