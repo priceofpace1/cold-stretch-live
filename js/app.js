@@ -2,14 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=38';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=38';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=38';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=38';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=38';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=38';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=38';
-import { cardModel, drawCard } from './card.js?v=38';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=39';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=39';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=39';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=39';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=39';
+import { admit, findCode, normalize, remember, validEmail, requestAccess } from './access.js?v=39';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=39';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=39';
+import { cardModel, drawCard } from './card.js?v=39';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -1727,8 +1728,54 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+/* ---------- the front door ---------- */
+/**
+ * Shows the door and waits for a code that is on the list. It draws three figures from the public record so a
+ * newcomer can see what is behind it, takes an email address as a request for access where the site has somewhere
+ * to send one, and resolves once a good code has been entered.
+ */
+function showGate(door) {
+  const gate = $('#gate'), ask = $('#gate-ask'), url = (SITE.access.request && SITE.access.request.url) || '';
+  gate.hidden = false;
+  ask.hidden = !url;
+  $('#gate-ask-say').textContent = url ? '' : 'Access is by invitation for now. If someone sent you here, ask them for a code.';
+  if (door.linked) $('#gate-code-say').textContent = 'The code in that link is not on the list.';
+  getJSON(`${DATA}ledger.json`, { retries: 0 }).then((rows) => {
+    S.ledger = rows; const x = statsOf(counted());
+    if (x.n < 10) return;
+    $('#gate-n').textContent = String(x.n); $('#gate-rec').textContent = `${x.won}–${x.lost}`; $('#gate-units').textContent = signed(x.units); $('#gate-since').textContent = monthDay(RULES.liveSince);
+    $('#gate-figs').hidden = false;
+  }).catch(() => {});
+  ask.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('#gate-email').value.trim(), say = $('#gate-ask-say'), btn = ask.querySelector('button');
+    if ($('#gate-hp').value) { say.textContent = 'Request sent.'; return; } // a field no person fills in
+    if (!validEmail(email)) { say.textContent = 'That does not look like an email address.'; $('#gate-email').focus(); return; }
+    btn.disabled = true; say.textContent = 'Sending.';
+    const ok = await requestAccess(url, email);
+    btn.disabled = false;
+    say.textContent = ok ? 'Request sent. Approval is by hand, so allow a day. If you are approved, a personal code comes back to that address.' : 'That did not go through. Try again in a minute.';
+    if (ok) { $('#gate-email').value = ''; ask.hidden = true; }
+  });
+  return new Promise((resolve) => {
+    $('#gate-code-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = $('#gate-code').value, hit = await findCode(code, SITE.access.codes);
+      if (!hit) { $('#gate-code-say').textContent = normalize(code).length ? 'That code is not on the list. Check it against the email it came in.' : 'Type the code from your email.'; $('#gate-code').focus(); return; }
+      remember(localStorage, normalize(code)); resolve(hit);
+    });
+  });
+}
+
 (async () => {
-  try { S.model = createModel(await getJSON('model.json?v=38')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  // Private preview: a personal code, or a phone that already gets push alerts, and nothing loads before that.
+  const gated = document.documentElement.dataset.gate === 'on';
+  const door = await admit({ on: gated, codes: SITE.access.codes, store: (() => { try { return localStorage; } catch { return null; } })(), search: location.search,
+    devicePush: async () => (await pushState((SITE.push && SITE.push.key) || '')).state === 'on' });
+  if (door.linked) { try { const u = new URL(location.href); u.searchParams.delete('code'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch { /* the link stays as it is */ } }
+  if (!door.in) await showGate(door);
+  document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
+  try { S.model = createModel(await getJSON('model.json?v=39')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   await applyRoute();

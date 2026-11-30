@@ -29,6 +29,18 @@ export const SITE = {
   // Invite link to the alerts channel (a Discord invite, for example), drawn as a button beside the headline.
   // Empty url: no button is drawn.
   alerts: { label: 'Get alerts', url: '' },
+  // The front door (js/access.js). The switch is data-gate on the <html> element, so the page can hide itself before
+  // any script loads. `codes` are the hashes of the personal codes in use; a code is taken away by deleting its line.
+  // `request.url` is where an access request is posted; empty, and the door asks for a code only.
+  access: {
+    codes: [
+    { id: 'c01', h: 'bffaa3fa810a4575601d7794dc7b3e5ee49c290fc31d65adeab8fd86ab665d60' },
+    { id: 'c02', h: '5244f38289640573993115290c3acb6e830e17ffb2dc631a34a21a35b9b059ca' },
+    { id: 'c03', h: 'fc2038eefe59f7fdf42125ebac4ea052de67aa3db9024013490de89266e61e20' },
+    { id: 'c04', h: 'b041cf635b38650e4fc576fc9f4760a179aaec79c09de0c74e36815a82f7449a' },
+    ],
+    request: { url: '' },
+  },
   // Push to a locked phone. `key` is the public half of the key the recorder's workflow signs alerts with; a phone
   // subscribes to it. The private half lives only in that workflow's cache. Empty switches push off everywhere.
   push: { key: 'BMG0boGaKdhlokzr8NodJXRVoYoXFV3-p0uRCBeE0evLU9w3O885mt95FyrHK94wgR2fYK9-qgcwz3hMKxfvAYU' },

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-gate="on">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,9 +23,37 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=38">
+<link rel="stylesheet" href="css/app.css?v=39">
+<script>
+  // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
+  try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
+</script>
 </head>
 <body>
+<section class="gate" id="gate" aria-labelledby="gate-h" hidden>
+  <div class="gate-in">
+    <p class="wordmark">The Price of Pace</p>
+    <h1 class="gate-head" id="gate-h">Live college basketball totals, measured against a fair number.</h1>
+    <p class="gate-deck">The Price of Pace is in private preview. It follows every game against the sportsbook’s live total, logs each signal before the result is known, and grades all of them on the record.</p>
+    <dl class="gate-figs" id="gate-figs" hidden>
+      <div><dd id="gate-n">–</dd><dt>Signals graded since <span id="gate-since">Nov 19</span></dt></div>
+      <div><dd id="gate-rec">–</dd><dt>Won–lost</dt></div>
+      <div><dd id="gate-units">–</dd><dt>Net units, prices quoted</dt></div>
+    </dl>
+    <form class="gate-form" id="gate-ask" novalidate hidden>
+      <label for="gate-email">Ask for access</label>
+      <div class="gate-row"><input type="email" id="gate-email" autocomplete="email" inputmode="email" placeholder="you@example.com" required><button type="submit" class="key is-primary">Request access</button></div>
+      <input type="text" id="gate-hp" name="company" tabindex="-1" autocomplete="off" aria-hidden="true" class="gate-hp">
+    </form>
+    <p class="gate-note" id="gate-ask-say" aria-live="polite"></p>
+    <form class="gate-form" id="gate-code-form" novalidate>
+      <label for="gate-code">Have a code?</label>
+      <div class="gate-row"><input type="text" id="gate-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PACE-0000-0000-0000"><button type="submit" class="key">Enter</button></div>
+    </form>
+    <p class="gate-note" id="gate-code-say" aria-live="polite"></p>
+    <p class="gate-foot">For information only. Not betting advice. 21 and over.</p>
+  </div>
+</section>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="mast">
@@ -456,7 +484,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=38"></script>
+<script type="module" src="js/app.js?v=39"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {
