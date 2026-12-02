@@ -2,8 +2,11 @@
 
 The site is static, so a reader's request has nowhere of its own to go. The page encrypts it to the public half of the
 alert key and leaves it on a public relay; only this workflow, which holds the private half in its cache, can read it.
-An access request becomes a push to the owner's phone. An enrolment, which must carry a personal access code that is
-on the site's list, adds the phone to subscribers.json and sends it one alert to say so.
+An access request becomes a push to the owner's phone, carrying a ticket only this workflow could have written. The
+owner's approval sends the ticket back; the workflow then signs the hash of the code the asking device made for itself,
+leaves the signature where that device is looking (and in push/grants.json for good), and the device lets itself in.
+An enrolment, which must carry a personal access code that is on the site's list or has been granted, adds the phone
+to subscribers.json and sends it one alert to say so.
 
 Nothing a reader sends is written anywhere public: the state this leaves behind is counts, times and message ids.
 """
@@ -17,6 +20,9 @@ INFO = b'pop-inbox-v1'
 SALT = 'pop-access-v1:'                 # the same salt the site hashes a code with (js/access.js)
 OWNER = os.environ.get('POP_OWNER', 'device-1')
 RUN_CAP, DAY_CAP = 5, 30                # requests pushed to the owner per run and per day
+GRANT_CAP, TICKET_LIFE = 40, 14 * 86400 # approvals taken per day; how long a request can wait for its answer
+HEX64 = re.compile(r'^[0-9a-f]{64}$')
+GRANT = b'pop-grant-v1:'                # what is signed is this, then the hash of the reader's code
 PER_CODE, MAX_PHONES = 3, 300           # phones one code may enrol; phones in all
 EMAIL = re.compile(r'^[^\s@"\'<>]+@[^\s@"\'<>]+\.[a-z]{2,}$', re.I)
 
@@ -93,22 +99,57 @@ def deliver(sub, payload, key_dir, ttl):
     except Exception as e:
         print('inbox push failed', type(e).__name__, flush=True); return 'failed'
 
-def ask_payload(email, mac):
-    return {'title': 'Access request: %s' % email, 'body': 'Asked for access to The Price of Pace. If you approve, send them a personal code.', 'url': '#/board', 'tag': 'ask|' + mac}
+def ask_payload(email, mac, tk=None):
+    if not tk: return {'title': 'Access request: %s' % email, 'body': 'Asked for access to The Price of Pace. If you approve, send them a personal code.', 'url': '#/board', 'tag': 'ask|' + mac}
+    return {'title': 'Access request: %s' % email, 'body': 'Tap to approve or decline. If you approve, their page opens by itself.', 'url': '#/approve/' + tk, 'tag': 'ask|' + mac, 'ask': {'t': tk, 'e': email, 'm': mac}}
+def ok_payload(email, mac):
+    return {'title': 'Approved: %s' % email, 'body': 'Their page opens by itself on the device they asked from.', 'url': '#/board', 'tag': 'ok|' + mac}
+
+def mac_key_of(priv): return hashlib.sha256(INFO + priv.private_numbers().private_value.to_bytes(32, 'big')).digest()
+def ticket(email, h, mac_key, now):
+    """What the owner's phone is handed with a request and hands back to approve it. Only this workflow can write one."""
+    body = b64e(json.dumps({'e': email, 'h': h, 'at': int(now)}, separators=(',', ':')).encode())
+    return body + '.' + hmac.new(mac_key, b'ticket:' + body.encode(), hashlib.sha256).hexdigest()[:32]
+def open_ticket(tk, mac_key, now):
+    """The request inside a ticket, or None if it was not written here, is too old or is not a request."""
+    body, _, sig = str(tk or '').partition('.')
+    if len(body) > 900 or not hmac.compare_digest(sig, hmac.new(mac_key, b'ticket:' + body.encode(), hashlib.sha256).hexdigest()[:32]): return None
+    try: d = json.loads(b64d(body))
+    except Exception: return None
+    if not (isinstance(d, dict) and isinstance(d.get('e'), str) and EMAIL.match(d['e']) and HEX64.match(str(d.get('h'))) and 0 <= now - int(d.get('at') or 0) <= TICKET_LIFE): return None
+    return d
+def sign_grant(h, priv):
+    """The signature that lets a code in: over the hash of the code, in the plain r-then-s form a browser checks."""
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+    r, s = decode_dss_signature(priv.sign(GRANT + h.encode(), ec.ECDSA(hashes.SHA256())))
+    return b64e(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))
+def grant_topic(h): return 'pop-g-' + h[:40]
+def post_relays(relays, topic, text):
+    """Leaves a short public note on every relay. Returns how many took it."""
+    took = 0
+    for relay in relays:
+        try:
+            with urllib.request.urlopen(urllib.request.Request('%s/%s' % (relay, topic), data=text.encode(), method='POST', headers={'User-Agent': 'priceofpace-inbox'}), timeout=15) as r: took += 1 if r.status == 200 else 0
+        except Exception: pass
+    return took
 WELCOME = {'title': 'Alerts are on', 'body': 'This phone now gets every signal as it is logged: the call, the price and how far the price can slip.', 'url': '#/board', 'tag': 'welcome'}
 
-def process(msgs, state, book, priv, codes, push, publish, now=None):
+def process(msgs, state, book, priv, codes, push, publish, now=None, grants=None, publish_grants=None, announce=None):
     """
     Works through the messages in order. `book` is subscribers.json as loaded; `push(sub, payload)` delivers one alert
     and returns 'sent', 'gone' or 'failed'; `publish(book)` saves and publishes the phone list and returns True if it
     took. Returns the new state. A message is marked seen only once it has been dealt with, so a push that fails or a
-    list that will not publish is tried again on the next run.
+    list that will not publish is tried again on the next run. `grants` is push/grants.json as loaded;
+    `publish_grants(grants)` saves and publishes it; `announce(h, sig)` leaves the signature where the asking device looks.
     """
     now = now or time.time(); day = time.strftime('%Y%m%d', time.gmtime(now))
-    st = {'since': int(state.get('since') or now - 43200), 'seen': list(state.get('seen') or []), 'day': state.get('day'), 'asked': int(state.get('asked') or 0), 'mac': list(state.get('mac') or [])}
-    if st['day'] != day: st.update(day=day, asked=0, mac=[])
-    tally = {'read': len(msgs), 'requests': 0, 'repeats': 0, 'enrolled': 0, 'known': 0, 'refused': 0, 'bad': 0, 'pings': 0, 'waiting': 0}
-    mac_key = hashlib.sha256(INFO + priv.private_numbers().private_value.to_bytes(32, 'big')).digest()
+    st = {'since': int(state.get('since') or now - 43200), 'seen': list(state.get('seen') or []), 'day': state.get('day'), 'asked': int(state.get('asked') or 0), 'mac': list(state.get('mac') or []), 'granted': int(state.get('granted') or 0)}
+    if st['day'] != day: st.update(day=day, asked=0, mac=[], granted=0)
+    tally = {'read': len(msgs), 'requests': 0, 'repeats': 0, 'approved': 0, 'enrolled': 0, 'known': 0, 'refused': 0, 'bad': 0, 'pings': 0, 'waiting': 0}
+    mac_key = mac_key_of(priv)
+    held = grants.setdefault('grants', []) if isinstance(grants, dict) else None
     owner = next((d for d in book.get('devices', []) if d.get('id') == OWNER), None)
     pushed = 0
     for i, m in enumerate(msgs):
@@ -119,12 +160,33 @@ def process(msgs, state, book, priv, codes, push, publish, now=None):
         kind = msg.get('t') if msg else None
         if kind == 'ping': tally['pings'] += 1
         elif kind == 'request' and isinstance(msg.get('email'), str) and len(msg['email']) <= 200 and EMAIL.match(msg['email'].strip()):
-            email = msg['email'].strip(); mac = hmac.new(mac_key, email.lower().encode(), hashlib.sha256).hexdigest()[:12]
+            # A request from a device that made itself a code carries the code's hash; the same address from another
+            # device is a new request, so the owner can let that device in too.
+            email = msg['email'].strip(); h = msg.get('h') if HEX64.match(str(msg.get('h'))) else None
+            mac = hmac.new(mac_key, (email.lower() + ('|' + h if h else '')).encode(), hashlib.sha256).hexdigest()[:12]
             if mac in st['mac']: tally['repeats'] += 1
             elif st['asked'] >= DAY_CAP: tally['refused'] += 1
             elif pushed >= RUN_CAP or not owner: done = False
-            elif push(owner, ask_payload(email, mac)) == 'sent': pushed += 1; st['asked'] += 1; st['mac'].append(mac); tally['requests'] += 1
+            elif push(owner, ask_payload(email, mac, ticket(email, h, mac_key, now) if h and held is not None else None)) == 'sent': pushed += 1; st['asked'] += 1; st['mac'].append(mac); tally['requests'] += 1
             else: done = False
+        elif kind == 'approve' and held is not None and publish_grants:
+            tk = open_ticket(msg.get('d'), mac_key, now)
+            if not tk: tally['bad'] += 1
+            elif any(g.get('h') == tk['h'] for g in held):
+                tally['known'] += 1
+                if announce: announce(tk['h'], next(g['s'] for g in held if g.get('h') == tk['h']))
+            elif st['granted'] >= GRANT_CAP: tally['refused'] += 1
+            else:
+                rid = 'r' + hmac.new(mac_key, tk['h'].encode(), hashlib.sha256).hexdigest()[:8]; when = time.strftime('%Y-%m-%d', time.gmtime(now)); n0 = len(held)
+                held.append({'id': rid, 'h': tk['h'], 's': sign_grant(tk['h'], priv), 'at': when})
+                h2 = msg.get('h2') if HEX64.match(str(msg.get('h2'))) and msg.get('h2') != tk['h'] and not any(g.get('h') == msg.get('h2') for g in held) else None
+                if h2: held.append({'id': rid + 'b', 'h': h2, 's': sign_grant(h2, priv), 'at': when})
+                if publish_grants(grants):
+                    st['granted'] += 1; tally['approved'] += 1
+                    for g in held[n0:]:
+                        if announce: announce(g['h'], g['s'])
+                    if owner: push(owner, ok_payload(tk['e'], rid))
+                else: del held[n0:]; done = False
         elif kind == 'enroll' and isinstance(msg.get('sub'), dict) and send.valid(msg['sub']):
             cid = code_id(msg.get('code'), codes); devices = book.setdefault('devices', [])
             sub = {'endpoint': msg['sub']['endpoint'], 'keys': {'p256dh': msg['sub']['keys']['p256dh'], 'auth': msg['sub']['keys']['auth']}}
@@ -144,12 +206,12 @@ def process(msgs, state, book, priv, codes, push, publish, now=None):
     st.update(at=int(now), last=tally, phones=len(book.get('devices', [])))
     return st
 
-def git_publish(path):
-    """Commits the phone list to main, the way the workflow is set up to. True if main now has it."""
+def git_publish(path, rel='push/subscribers.json', message='alerts: a phone enrolled'):
+    """Commits one list (the phones, or the grants) to main, the way the workflow is set up to. True if main now has it."""
     def run(*a): return subprocess.run(a, cwd=os.path.join(HERE, '..'), capture_output=True, text=True).returncode == 0
     def publish(book):
         json.dump(book, open(path, 'w'), indent=1); open(path, 'a').write('\n')
-        if not (run('git', 'add', 'push/subscribers.json') and run('git', 'commit', '-q', '-m', 'alerts: a phone enrolled')): return False
+        if not (run('git', 'add', rel) and run('git', 'commit', '-q', '-m', message)): return False
         if run('git', 'push', '-q', 'origin', 'HEAD:main'): return True
         if run('git', 'pull', '-q', '--rebase', 'origin', 'main') and run('git', 'push', '-q', 'origin', 'HEAD:main'): return True
         run('git', 'rebase', '--abort'); run('git', 'reset', '-q', '--hard', 'HEAD~1'); return False
@@ -165,7 +227,7 @@ def git_state(path):
     commit = tree and out('git', 'commit-tree', tree, '-m', 'inbox: state')
     return bool(commit) and subprocess.run(['git', 'push', '-q', '-f', 'origin', '%s:refs/heads/inbox-state' % commit], cwd=cwd, capture_output=True).returncode == 0
 
-def once(state, key_dir, subs_path, refresh=None, read=read_relay, now=None):
+def once(state, key_dir, subs_path, refresh=None, read=read_relay, now=None, announce=None):
     """
     One look at the relay. Returns (state, dealt), where `dealt` says whether anything new was there. `refresh()` is
     called before new messages are worked through, so the code list and the phone list are the ones on main right now.
@@ -183,8 +245,14 @@ def once(state, key_dir, subs_path, refresh=None, read=read_relay, now=None):
     msgs.sort(key=lambda m: (m['time'], m['id']))
     fresh = [m for m in msgs if m['id'] not in (state.get('seen') or [])]
     if fresh and refresh: refresh(); cfg = site_config()
-    book = json.load(open(subs_path))
-    new = process(msgs, state, book, private_key(key_dir), cfg['codes'], lambda sub, payload: deliver(sub, payload, key_dir, 86400), git_publish(subs_path), now=now)
+    book = json.load(open(subs_path)); grants_path = os.path.join(os.path.dirname(subs_path), 'grants.json')
+    try: grants = json.load(open(grants_path))
+    except Exception: grants = None                                   # no list to add to: approvals wait, nothing is overwritten
+    codes = dict(cfg['codes']); codes.update({g['h']: g.get('id', 'r') for g in (grants or {}).get('grants', []) if HEX64.match(str(g.get('h')))})
+    relays = cfg.get('relays') or [cfg['relay']]
+    new = process(msgs, state, book, private_key(key_dir), codes, lambda sub, payload: deliver(sub, payload, key_dir, 86400), git_publish(subs_path), now=now,
+                  grants=grants, publish_grants=git_publish(grants_path, 'push/grants.json', 'access: a reader approved') if grants is not None else None,
+                  announce=announce or (lambda h, sig: post_relays(relays, grant_topic(h), 'g1.' + sig)))
     for k in ('ping', 'began', 'looks'):
         if k in state: new[k] = state[k]
     if down: new['down'] = down

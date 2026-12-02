@@ -378,7 +378,7 @@ td.lost { color: var(--sub); }
   .desk.no-now { grid-template-areas: "watch" "log"; }
   .primer { padding: 18px 20px; }
   /* a first visit reads the headline before the guide */
-  #view-board > .tool { order: -2; } #view-board > .nudge { order: -2; }
+  #view-board > .tool { order: -2; } #view-board > .nudge { order: -2; } #view-board > .asks { order: -2; }
   #view-board > .lead { order: -1; }
   .primer-rows { grid-template-columns: 1fr; }
   .about-row { grid-template-columns: 1fr; padding: 20px 0; }
@@ -581,7 +581,7 @@ h2 { font: 600 16px/1.3 var(--sans); letter-spacing: 0; }
   body { padding-bottom: 64px; }
   #view-board { display: flex; }
   #view-board > .figures { order: -1; margin-top: -12px; border-top: 0; }
-  #view-board > .tool { order: -2; } #view-board > .nudge { order: -2; }
+  #view-board > .tool { order: -2; } #view-board > .nudge { order: -2; } #view-board > .asks { order: -2; }
   .figures > div { flex: 1 1 30%; margin-right: 12px; padding-right: 8px; }
   .figures > div:nth-child(1), .figures > div:nth-child(4), .figures > div:nth-child(5), .figures > div:nth-child(7), .figures > div:nth-child(8) { display: none; }
   .figures > div:nth-child(6) { border-right: 0; margin-right: 0; }
@@ -645,7 +645,7 @@ figure { margin: 0; }
 .tp, .vacant, .sched, .bet, .markets button, .sheet, .primer, .page > .signup, .signup-row input, .meter { border-radius: 0; }
 .primer { border-left-width: 1px; border-top: 4px solid var(--ink); }
 @media (max-width: 860px) {
-  #view-board > .tool { order: -3; } #view-board > .nudge { order: -3; }
+  #view-board > .tool { order: -3; } #view-board > .nudge { order: -3; } #view-board > .asks { order: -3; }
   #view-board > .figures { order: -2; }
   #view-board > .lead { order: -1; }
   #view-board > .notes3, #view-board > .split { order: 3; }
@@ -820,3 +820,21 @@ html.gated body { padding-bottom: 0; }
 .nudge-act { display: flex; gap: 8px; margin: 0; }
 .nudge-act .key { min-height: 44px; padding: 0 16px; white-space: nowrap; }
 @media (max-width: 520px) { .nudge-act { width: 100%; } .nudge-act .key { flex: 1; } }
+
+/* release 46: the owner's sheet of access requests, and the door while it waits */
+.asks { margin: 0 0 16px; border: 1px solid var(--ink); border-top-width: 4px; background: var(--panel); }
+.asks[hidden] { display: none; }
+.ask { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 14px 16px; border-top: 1px solid var(--rule); }
+.ask:first-child { border-top: 0; }
+.ask-main { flex: 1 1 260px; min-width: 0; }
+.ask-k { margin: 0; font-size: 13.5px; color: var(--faint); }
+.ask-who { margin: 2px 0 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.ask-note { margin: 4px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--sub); }
+.ask-note a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.ask-act { display: flex; gap: 8px; margin: 0; }
+.ask-act .key { min-height: 44px; padding: 0 18px; white-space: nowrap; }
+.ask-act .key.is-primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.gate-wait { margin: 6px 0 0; padding: 14px 16px; border: 1px solid var(--ink); border-left-width: 4px; font-size: 15.5px; line-height: 1.5; }
+.gate-wait[hidden] { display: none; }
+.gate-wait b { display: block; font-weight: 600; }
+.gate-wait button { margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--sub); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

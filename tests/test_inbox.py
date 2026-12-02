@@ -122,6 +122,74 @@ class Inbox(unittest.TestCase):
         st3, dealt3 = inbox.once(st2, self.dir, subs, read=down, now=1796000200)
         self.assertEqual((dealt3, st3['seen'], 'relay not read' in st3['error']), (False, st2['seen'], True), 'a relay that cannot be read loses nothing')
 
+    def test_a_request_with_a_code_hash_reaches_the_owner_with_a_ticket_only_the_inbox_can_write(self):
+        h = 'ab' * 32; grants = {'grants': []}; sent = []
+        st = inbox.process(self.msgs({'t': 'request', 'email': 'reader@example.com', 'h': h}), {}, self.book(), self.priv, CODES, lambda sub, p: (sent.append(p), 'sent')[1], lambda b: True, now=1796000000, grants=grants, publish_grants=lambda g: True)
+        p = sent[0]; self.assertEqual((st['last']['requests'], p['title']), (1, 'Access request: reader@example.com'))
+        self.assertTrue(p['url'].startswith('#/approve/')); tk = p['url'][len('#/approve/'):]; self.assertEqual(p['ask']['t'], tk)
+        self.assertLess(len(json.dumps(p)), 2500, 'well inside what a push can carry')
+        key = inbox.mac_key_of(self.priv)
+        self.assertEqual(inbox.open_ticket(tk, key, 1796000100), {'e': 'reader@example.com', 'h': h, 'at': 1796000000})
+        body, sig = tk.split('.')
+        forged = inbox.b64e(json.dumps({'e': 'intruder@example.com', 'h': h, 'at': 1796000000}).encode()) + '.' + sig
+        other = tempfile.mkdtemp(); send.make_key(other)
+        for bad in (forged, body + '.' + '0' * 32, body, '', None, inbox.ticket('reader@example.com', h, inbox.mac_key_of(inbox.private_key(other)), 1796000000)):
+            self.assertIsNone(inbox.open_ticket(bad, key, 1796000100))
+        self.assertIsNone(inbox.open_ticket(tk, key, 1796000000 + inbox.TICKET_LIFE + 1), 'a ticket does not last for ever')
+        shutil.rmtree(other, ignore_errors=True)
+        # the same address from another device is a new request; the same device again the same day is not
+        st2 = inbox.process(self.msgs({'t': 'request', 'email': 'reader@example.com', 'h': h}, {'t': 'request', 'email': 'reader@example.com', 'h': 'cd' * 32}), dict(st, seen=[]), self.book(), self.priv, CODES, lambda sub, p: (sent.append(p), 'sent')[1], lambda b: True, now=1796000200, grants=grants, publish_grants=lambda g: True)
+        self.assertEqual((st2['last']['repeats'], st2['last']['requests']), (1, 1))
+
+    def approve_(self, body, grants, state=None, publish=True, now=1796000500):
+        sent, saved, said = [], [], []
+        st = inbox.process(self.msgs(body), state or {}, self.book(), self.priv, CODES, lambda sub, p: (sent.append((sub['endpoint'], p['title'])), 'sent')[1], lambda b: True, now=now,
+                           grants=grants, publish_grants=lambda g: (saved.append(json.loads(json.dumps(g))), publish)[1], announce=lambda h, s: said.append((h, s)))
+        return st, sent, saved, said
+
+    def test_the_owners_approval_signs_the_code_and_leaves_the_signature_for_the_device(self):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+        h, h2 = 'ab' * 32, 'cd' * 32; key = inbox.mac_key_of(self.priv); tk = inbox.ticket('reader@example.com', h, key, 1796000000); grants = {'grants': []}
+        st, sent, saved, said = self.approve_({'t': 'approve', 'd': tk, 'h2': h2}, grants)
+        self.assertEqual((st['last']['approved'], st['granted'], len(saved)), (1, 1, 1))
+        self.assertEqual([g['h'] for g in grants['grants']], [h, h2]); self.assertEqual([x[0] for x in said], [h, h2])
+        self.assertEqual(sent, [('https://web.push.apple.com/OWNER', 'Approved: reader@example.com')], 'the owner is told it took')
+        for g in grants['grants']:
+            raw = inbox.b64d(g['s']); self.assertEqual(len(raw), 64)
+            self.priv.public_key().verify(encode_dss_signature(int.from_bytes(raw[:32], 'big'), int.from_bytes(raw[32:], 'big')), inbox.GRANT + g['h'].encode(), ec.ECDSA(hashes.SHA256()))
+        self.assertNotIn('reader', json.dumps(grants), 'no address is written to the list')
+        # approving twice changes nothing but leaves the signature out again; a forged or stale ticket is refused
+        st2, sent2, saved2, said2 = self.approve_({'t': 'approve', 'd': tk}, grants)
+        self.assertEqual((st2['last']['known'], saved2, [x[0] for x in said2], len(grants['grants'])), (1, [], [h], 2))
+        st3, _, saved3, said3 = self.approve_({'t': 'approve', 'd': tk.split('.')[0] + '.' + 'f' * 32}, {'grants': []})
+        self.assertEqual((st3['last']['bad'], saved3, said3), (1, [], []))
+        # a list that will not publish: nothing is granted and the approval waits for the next look
+        g4 = {'grants': []}; st4, sent4, saved4, said4 = self.approve_({'t': 'approve', 'd': tk}, g4, publish=False)
+        self.assertEqual((st4['last']['approved'], st4['last']['waiting'], g4['grants'], said4, sent4, st4['seen']), (0, 1, [], [], [], []))
+        # without a list to add to, an approval is not understood and nothing is overwritten
+        st5 = inbox.process(self.msgs({'t': 'approve', 'd': tk}), {}, self.book(), self.priv, CODES, lambda sub, p: 'sent', lambda b: True, now=1796000500)
+        self.assertEqual(st5['last']['bad'], 1)
+
+    @unittest.skipUnless(shutil.which('node'), 'needs node')
+    def test_a_browser_accepts_the_signature_the_inbox_makes(self):
+        h = 'ab' * 32; sig = inbox.sign_grant(h, self.priv)
+        js = "import('./js/access.js').then(async (m) => { const [key, h, sig] = process.argv.slice(1); console.log(await m.verifyGrant(key, h, sig), await m.verifyGrant(key, 'cd'.repeat(32), sig)); });"
+        out = subprocess.run(['node', '-e', js, self.pub_b64, h, sig], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.stdout.strip(), 'true false', out.stderr[-300:])
+
+    def test_a_granted_code_can_enrol_a_phone(self):
+        subs = os.path.join(self.dir, 'subscribers.json'); json.dump(self.book(), open(subs, 'w'))
+        code = 'PACE-TEST-GRAN-TED1'; h = hashlib.sha256(('pop-access-v1:' + 'PACETESTGRANTED1').encode()).hexdigest()
+        json.dump({'grants': [{'id': 'rtest', 'h': h, 's': inbox.sign_grant(h, self.priv), 'at': '2026-12-02'}]}, open(os.path.join(self.dir, 'grants.json'), 'w'))
+        real_deliver, real_pub = inbox.deliver, inbox.git_publish; sent = []
+        inbox.deliver = lambda sub, payload, key_dir, ttl: (sent.append(payload['title']), 'sent')[1]
+        inbox.git_publish = lambda path, rel='push/subscribers.json', message='': (lambda book: True)
+        try: st, dealt = inbox.once({}, self.dir, subs, read=lambda relay, topic, since: self.msgs({'t': 'enroll', 'code': code, 'sub': {'endpoint': 'https://web.push.apple.com/NEW', 'keys': K}}) if relay == inbox.site_config()['relay'] else [], now=1796000600, announce=lambda h, s: None)
+        finally: inbox.deliver, inbox.git_publish = real_deliver, real_pub
+        self.assertEqual((st['last']['enrolled'], sent), (1, ['Alerts are on']))
+
     def test_the_settings_are_read_from_the_site(self):
         cfg = inbox.site_config()
         self.assertTrue(cfg['relay'].startswith('https://')); self.assertRegex(cfg['topic'], r'^pop-[0-9a-f]{20,}$'); self.assertGreaterEqual(len(cfg['codes']), 4)

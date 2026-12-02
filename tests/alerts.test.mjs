@@ -39,9 +39,10 @@ test('a result is news only if the signal was open at the last look', () => {
   assert.deepEqual(settledSince(prev, [{ key: 'a', result: 'Push' }]), [], 'a push makes no sound');
 });
 
-test('the worker caches nothing and answers no requests', () => {
+test('the worker answers no requests and keeps nothing but access requests for the owner', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(sw, /addEventListener\('fetch'|caches\./);
+  assert.doesNotMatch(sw, /addEventListener\('fetch'/);
+  assert.deepEqual(sw.match(/caches\.open\('[^']*'\)/g), ["caches.open('pop-asks')"], 'its one store is the stash of access requests');
   assert.match(sw, /notificationclick/);
 });
 

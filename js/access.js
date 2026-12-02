@@ -1,5 +1,6 @@
 // The front door. The site is in private preview: a reader gets in with a personal code, or on a phone that already
-// receives its push alerts. A newcomer leaves an email address and is sent a code if approved.
+// receives its push alerts. A newcomer leaves an email address; their device makes itself a code and sends its hash
+// along. When the owner approves, the inbox signs that hash, the device finds the signature and lets itself in.
 //
 // This is a door, not a vault. The site is static and its record is public by design, so the lock is here to keep the
 // preview to invited readers, not to protect a secret. Codes are checked against their hashes; no code is in the site.
@@ -28,10 +29,16 @@ export const validEmail = (a) => typeof a === 'string' && a.length <= 200 && /^[
  * before) or 'device' (a phone with push alerts on). A remembered code is checked again on every visit, so taking a
  * code off the list shuts its holder out the next time they open the site.
  */
-export async function admit({ on, codes, store, search = '', devicePush = null, cookie = null }) {
+export async function admit({ on, codes, store, search = '', devicePush = null, cookie = null, granted = null }) {
   if (!on) return { in: true, how: 'open' };
+  // `granted(code)` says whether a code that is not on the site's own list has been approved since (see findGrant).
+  const approved = async (code) => { if (!granted || normalize(code).length < 10) return false; try { return !!(await granted(code)); } catch { return false; } };
   const linked = new URLSearchParams(search).get('code');
-  if (linked) { let hit = null; try { hit = await findCode(linked, codes); } catch { hit = null; } if (hit) { remember(store, normalize(linked)); return { in: true, how: 'code', id: hit.id, linked: true }; } }
+  if (linked) {
+    let hit = null; try { hit = await findCode(linked, codes); } catch { hit = null; }
+    if (hit) { remember(store, normalize(linked)); return { in: true, how: 'code', id: hit.id, linked: true }; }
+    if (await approved(linked)) { remember(store, normalize(linked)); return { in: true, how: 'grant', linked: true }; }
+  }
   // Two memories: the browser's storage, and a cookie, which some systems carry over when a site becomes an app.
   let kept = remembered(store);
   if (!kept && cookie) { try { kept = normalize(cookie()); } catch { kept = ''; } if (kept) remember(store, kept); }
@@ -39,6 +46,7 @@ export async function admit({ on, codes, store, search = '', devicePush = null, 
     // A code that could not be checked at all (a browser with no hashing, say) is kept for the next visit, not thrown away.
     let hit; try { hit = await findCode(kept, codes); } catch { return { in: false, linked: !!linked, unchecked: true }; }
     if (hit) return { in: true, how: 'code', id: hit.id };
+    if (await approved(kept)) return { in: true, how: 'grant' };
     forget(store);
   }
   if (devicePush) { let ok = false; try { ok = await devicePush(); } catch { ok = false; } if (ok) { remember(store, 'device'); return { in: true, how: 'device' }; } }
@@ -81,8 +89,53 @@ export async function leave(pipe, key, msg, fetchImpl = fetch, wait = 8000) {
   }
   return false;
 }
-/** An access request: the address, sealed, for the owner to review. */
-export const requestAccess = (pipe, key, email, fetchImpl = fetch) => (validEmail(email) ? leave(pipe, key, { t: 'request', email: email.trim() }, fetchImpl) : Promise.resolve(false));
+/** An access request: the address and the hash of the code this device made for itself, sealed, for the owner to review. */
+export const requestAccess = (pipe, key, email, h = '', fetchImpl = fetch) => (validEmail(email) ? leave(pipe, key, /^[0-9a-f]{64}$/.test(h) ? { t: 'request', email: email.trim(), h } : { t: 'request', email: email.trim() }, fetchImpl) : Promise.resolve(false));
+/** The owner's answer to a request: the ticket that came with it, and optionally the hash of a second code to send on. */
+export const approve = (pipe, key, ticket, h2 = '', fetchImpl = fetch) => (typeof ticket === 'string' && ticket.includes('.') ? leave(pipe, key, /^[0-9a-f]{64}$/.test(h2) ? { t: 'approve', d: ticket, h2 } : { t: 'approve', d: ticket }, fetchImpl) : Promise.resolve(false));
+/** What a ticket says, for showing: { e: the address, h, at }. Reading it proves nothing; only the inbox can check it. */
+export const readTicket = (ticket) => { try { const d = JSON.parse(new TextDecoder().decode(fromB64(String(ticket).split('.')[0]))); return d && typeof d.e === 'string' && validEmail(d.e) ? d : null; } catch { return null; } };
+
+/** A new personal code, made on this device: PACE- and twelve characters that cannot be mistaken for one another. */
+export function newCode(rand = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+  const A = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', raw = [...rand(12)].map((b) => A[b % 32]).join('');
+  return `PACE-${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8)}`;
+}
+const GRANT = 'pop-grant-v1:', GRANT_KEY = 'csl.grant';
+export const grantTopic = (h) => `pop-g-${h.slice(0, 40)}`;
+/** Whether `sig` is the inbox's signature over a code's hash. `key` is the public half of the alert key. */
+export async function verifyGrant(key, h, sig) {
+  try {
+    const pub = await crypto.subtle.importKey('raw', fromB64(key), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, fromB64(sig), te.encode(GRANT + h));
+  } catch { return false; }
+}
+/**
+ * Looks for the approval of a code: first what this device already holds, then the relays (where it is left the moment
+ * the owner approves), then the lasting list (`listUrl`, push/grants.json). A signature found anywhere is checked
+ * against the alert key before it counts, and kept, so later visits need no network. `revoked` are hashes taken away.
+ */
+export async function findGrant({ code, key, pipe, store, listUrl = '', revoked = [], fetchImpl = fetch, wait = 8000 }) {
+  let h; try { h = await hashCode(code); } catch { return false; }
+  if (!key || (revoked || []).includes(h)) return false;
+  const good = async (sig) => typeof sig === 'string' && sig.length > 60 && sig.length < 120 && verifyGrant(key, h, sig);
+  try { const kept = JSON.parse((store && store.getItem(GRANT_KEY)) || 'null'); if (kept && kept.h === h && await good(kept.s)) return true; } catch { /* look further */ }
+  const keep = (s) => { try { store.setItem(GRANT_KEY, JSON.stringify({ h, s })); } catch { /* found again next visit */ } return true; };
+  const get = async (url) => { const stop = typeof AbortController === 'function' ? new AbortController() : null, timer = stop ? setTimeout(() => stop.abort(), wait) : null; try { const r = await fetchImpl(url, { signal: stop ? stop.signal : undefined, cache: 'no-store' }); return r.ok ? await r.text() : ''; } catch { return ''; } finally { if (timer) clearTimeout(timer); } };
+  const fromRelay = async (relay) => {
+    for (const ln of (await get(`${relay}/${grantTopic(h)}/json?poll=1&since=12h`)).split('\n')) {
+      let m = null; try { m = JSON.parse(ln); } catch { m = null; }
+      if (m && typeof m.message === 'string' && m.message.startsWith('g1.') && await good(m.message.slice(3))) return m.message.slice(3);
+    }
+    return '';
+  };
+  const found = (await Promise.all(relaysOf(pipe).map(fromRelay))).find(Boolean);
+  if (found) return keep(found);
+  if (listUrl) {
+    try { const g = (JSON.parse(await get(listUrl)).grants || []).find((x) => x && x.h === h); if (g && await good(g.s)) return keep(g.s); } catch { /* not there, or not readable */ }
+  }
+  return false;
+}
 /** Adds this phone to the alert list: its push subscription and the reader's access code, sealed. */
 export const enrol = (pipe, key, code, sub, fetchImpl = fetch) => {
   const j = sub && typeof sub.toJSON === 'function' ? sub.toJSON() : sub;

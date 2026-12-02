@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=45">
+<link rel="stylesheet" href="css/app.css?v=46">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -46,6 +46,7 @@
       <input type="text" id="gate-hp" name="company" tabindex="-1" autocomplete="off" aria-hidden="true" class="gate-hp">
     </form>
     <p class="gate-note" id="gate-ask-say" aria-live="polite"></p>
+    <div class="gate-wait" id="gate-wait" aria-live="polite" hidden><b id="gate-wait-head">Request sent.</b><span id="gate-wait-say"></span><br><button type="button" id="gate-again">Ask again with a different address</button></div>
     <form class="gate-form" id="gate-code-form" novalidate>
       <label for="gate-code">Have a code?</label>
       <div class="gate-row"><input type="text" id="gate-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PACE-0000-0000-0000"><button type="submit" class="key">Enter</button></div>
@@ -90,6 +91,7 @@
         <button type="button" class="key" data-share="board">Share</button>
       </div>
     </div>
+    <section class="asks" id="asks" aria-label="Access requests" hidden></section>
     <aside class="nudge" id="nudge" aria-label="Live alerts" hidden>
       <div class="nudge-main">
         <p class="nudge-say" id="nudge-say"></p>
@@ -492,7 +494,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=45"></script>
+<script type="module" src="js/app.js?v=46"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

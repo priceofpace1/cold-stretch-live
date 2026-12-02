@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=45';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=45';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=45';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=45';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=45';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol } from './access.js?v=45';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=45';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=45';
-import { cardModel, drawCard } from './card.js?v=45';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=46';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=46';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=46';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=46';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=46';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=46';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=46';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=46';
+import { cardModel, drawCard } from './card.js?v=46';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -1807,20 +1807,34 @@ document.addEventListener('keydown', (e) => {
 const COOKIE = 'pop_access';
 const cookieCode = () => { const m = document.cookie.match(/(?:^|;\s*)pop_access=([A-Za-z0-9]+)/); return m ? m[1] : ''; };
 const keepCookie = (code) => { try { document.cookie = `${COOKIE}=${code}; Max-Age=31536000; Path=/; Secure; SameSite=Lax`; } catch { /* storage alone remembers */ } };
+const STORE = (() => { try { return localStorage; } catch { return null; } })();
+/** A request this device has made and is waiting on: { at, code }, the code being the one it made for itself. */
+const pendingAsk = () => { try { const v = (STORE && STORE.getItem('csl.asked')) || ''; const p = v.startsWith('{') ? JSON.parse(v) : null; return p && p.code && p.at ? p : null; } catch { return null; } };
+/** Whether a code that is not on the site's own list has been approved. `list` says whether to read the lasting list too. */
+const grantedHere = (code, list = true, wait = 6000) => findGrant({ code, key: PUSH.key, pipe: PIPE, store: STORE, revoked: SITE.access.revoked, wait,
+  listUrl: list && SITE.access.grants ? `${SITE.access.grants}?_=${Math.floor(Date.now() / 60000)}` : '' });
 /**
- * Shows the door and waits for a code that is on the list. It draws three figures from the public record so a
- * newcomer can see what is behind it, takes an email address as a request for access (sealed, for the owner to
- * review; see js/access.js), and resolves once a good code has been entered.
+ * Shows the door and waits to be let through. It draws three figures from the public record so a newcomer can see
+ * what is behind it, and takes an email address as a request for access: the device makes itself a code, sends the
+ * address and the code's hash, sealed, to the owner (see js/access.js), and then watches for the owner's approval,
+ * at which the door opens by itself. A code typed in the box opens it too.
  */
 function showGate(door) {
-  const gate = $('#gate'), ask = $('#gate-ask'), say = $('#gate-ask-say'), can = !!(PIPE && PIPE.topic && PUSH.key);
-  let asked = 0; try { asked = Number(localStorage.getItem('csl.asked')) || 0; } catch { asked = 0; }
-  const recent = asked > 0 && Date.now() - asked < 3 * 86400000;
-  gate.hidden = false;
-  ask.hidden = !can || recent;
-  say.textContent = !can ? 'Access is by invitation for now. If someone sent you here, ask them for a code.'
-    : recent ? `Your request was sent on ${new Date(asked).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. If you are approved, your personal code arrives by email.`
-      : 'Requests are reviewed by hand. If you are approved, your personal code arrives by email.';
+  const gate = $('#gate'), ask = $('#gate-ask'), say = $('#gate-ask-say'), waitBox = $('#gate-wait'), can = !!(PIPE && PIPE.topic && PUSH.key);
+  let open = null, timer = null, looks = 0;
+  const letIn = (code) => { clearInterval(timer); remember(localStorage, normalize(code)); try { localStorage.removeItem('csl.asked'); } catch { /* it is only a note */ } open({ how: 'grant' }); };
+  const look = async () => { const p = pendingAsk(); if (!p || document.hidden) return; looks += 1; if (await grantedHere(p.code, looks % 4 === 1)) letIn(p.code); };
+  const draw = (form) => {
+    const p = pendingAsk(), waiting = !!p && !form;
+    ask.hidden = !can || waiting; waitBox.hidden = !waiting;
+    say.textContent = !can ? 'Access is by invitation for now. If someone sent you here, ask them for a code.' : waiting ? '' : 'Requests are reviewed by hand. Once you are approved, this page opens by itself.';
+    if (waiting) {
+      const old = Date.now() - p.at > 6 * 3600000;
+      $('#gate-wait-head').textContent = old ? `Request sent ${new Date(p.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : 'Request sent.';
+      $('#gate-wait-say').textContent = 'This page opens by itself as soon as you are approved. Leave it open, or come back later on this device.';
+    }
+  };
+  gate.hidden = false; draw(false);
   $('#gate-code-say').textContent = door.linked ? 'The code in that link is not on the list.' : isInstalled() ? 'First time in the app? Enter your code once more here. The app keeps its own memory.' : '';
   getJSON(`${DATA}ledger.json`, { retries: 0 }).then((rows) => {
     S.ledger = rows; const x = statsOf(counted());
@@ -1828,41 +1842,123 @@ function showGate(door) {
     $('#gate-n').textContent = String(x.n); $('#gate-rec').textContent = `${x.won}–${x.lost}`; $('#gate-units').textContent = signed(x.units); $('#gate-since').textContent = monthDay(RULES.liveSince);
     $('#gate-figs').hidden = false;
   }).catch(() => {});
+  $('#gate-again').addEventListener('click', () => { draw(true); $('#gate-email').focus(); });
   ask.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = $('#gate-email').value.trim(), btn = ask.querySelector('button');
     if ($('#gate-hp').value) { say.textContent = 'Request sent.'; return; } // a field no person fills in
     if (!validEmail(email)) { say.textContent = 'That does not look like an email address.'; $('#gate-email').focus(); return; }
     btn.disabled = true; say.textContent = 'Sending.';
-    const ok = await requestAccess(PIPE, PUSH.key, email);
+    // The code is made here and never leaves this device; only its hash goes with the request.
+    const code = (pendingAsk() || {}).code || normalize(newCode()); let h = ''; try { h = await hashCode(code); } catch { h = ''; }
+    const ok = await requestAccess(PIPE, PUSH.key, email, h);
     btn.disabled = false;
-    say.textContent = ok ? 'Request sent. If you are approved, your personal code arrives at that address, usually within a day.' : 'That did not go through. Try again in a minute.';
-    if (ok) { $('#gate-email').value = ''; ask.hidden = true; try { localStorage.setItem('csl.asked', String(Date.now())); } catch { /* asked again next visit */ } }
+    if (!ok) { say.textContent = 'That did not go through. Try again in a minute.'; return; }
+    $('#gate-email').value = '';
+    try { localStorage.setItem('csl.asked', JSON.stringify({ at: Date.now(), code })); } catch { /* the request is sent; this device will have to ask again */ }
+    draw(false); looks = 0;
   });
   return new Promise((resolve) => {
+    open = resolve;
+    timer = setInterval(look, 12000); look();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
     $('#gate-code-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const code = $('#gate-code').value; let hit = null;
       try { hit = await findCode(code, SITE.access.codes); } catch { $('#gate-code-say').textContent = 'This browser could not check the code. Open https://priceofpace.com in a current browser.'; return; }
+      if (!hit && normalize(code).length >= 10 && await grantedHere(code)) hit = { how: 'grant' };
       if (!hit) { $('#gate-code-say').textContent = normalize(code).length ? 'That code is not on the list. Check it against the message it came in.' : 'Type the code you were sent.'; $('#gate-code').focus(); return; }
-      remember(localStorage, normalize(code)); resolve(hit);
+      clearInterval(timer); remember(localStorage, normalize(code)); resolve(hit);
     });
   });
 }
+
+/* ---------- the owner's sheet: access requests, approved or declined with one tap ---------- */
+// A request reaches the owner's phone as a push that carries a ticket. The tap brings the ticket here in the address;
+// the worker also keeps it (sw.js), so it is here on opening the app whatever the tap did. Approving sends the ticket
+// back, sealed; the inbox checks it wrote the ticket itself, so nobody else can approve anything.
+const ASKS = new Map();
+const addAsk = (t, key = '') => { const d = readTicket(t); if (!d) return; const a = ASKS.get(t) || { e: d.e, state: 'new', key: '' }; if (key) a.key = key; ASKS.set(t, a); };
+const dropStash = async (a) => { if (!a.key) return; try { await (await caches.open('pop-asks')).delete(a.key); } catch { /* it ages out */ } };
+function takeAskFromHash() {
+  const m = location.hash.match(/^#\/approve\/([A-Za-z0-9_.-]{20,1200})$/);
+  if (!m) return;
+  addAsk(m[1]); try { history.replaceState(null, '', `${location.pathname}${location.search}#/board`); } catch { /* the address stays */ }
+  renderAsks();
+}
+async function gatherAsks() {
+  try {
+    const c = await caches.open('pop-asks');
+    for (const req of await c.keys()) { const d = await (await c.match(req)).json().catch(() => null); if (d && d.t && Date.now() - d.at < 14 * 86400000) addAsk(d.t, req.url); else c.delete(req); }
+  } catch { /* no stash on this device */ }
+  renderAsks();
+}
+function renderAsks() {
+  const host = $('#asks'); if (!host) return;
+  host.replaceChildren(); host.hidden = !ASKS.size;
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  for (const [t, a] of ASKS) {
+    const row = el('div', 'ask'), main = el('div', 'ask-main'), act = el('p', 'ask-act');
+    main.append(el('p', 'ask-k', a.state === 'done' ? 'Approved' : 'Access request'), el('p', 'ask-who', a.e));
+    if (a.state === 'done') {
+      const note = el('p', 'ask-note', 'Their page opens by itself on the device they asked from, usually within a minute. ');
+      const mail = el('a', '', 'Email them a link for their other devices'); mail.href = a.mail; note.append(mail); main.append(note);
+      const done = el('button', 'key', 'Done'); done.type = 'button'; done.addEventListener('click', () => { ASKS.delete(t); renderAsks(); }); act.append(done);
+    } else {
+      if (a.state === 'failed') main.append(el('p', 'ask-note', 'That did not go through. Try again.'));
+      const yes = el('button', 'key is-primary', a.state === 'sending' ? 'Approving' : 'Approve'), no = el('button', 'key', 'Decline');
+      yes.type = 'button'; no.type = 'button'; yes.disabled = no.disabled = a.state === 'sending';
+      yes.addEventListener('click', async () => {
+        a.state = 'sending'; renderAsks();
+        // A second code, made here, for a link the owner can send on: it lets the reader in on their other devices.
+        const code2 = newCode(); let h2 = ''; try { h2 = await hashCode(code2); } catch { h2 = ''; }
+        const ok = await approve(PIPE, PUSH.key, t, h2);
+        if (ok) {
+          const link = `${location.origin}${location.pathname}?code=${code2}`;
+          a.mail = `mailto:${encodeURIComponent(a.e).replace(/%40/g, '@')}?subject=${encodeURIComponent('Your access to The Price of Pace')}&body=${encodeURIComponent(`You are approved.\n\nThe page you asked from opens by itself. To get in on another device, open this link there. It is personal to you:\n${link}\n\nFor live alerts on an iPhone: open the link in Safari, tap Share, then "Add to Home Screen", open The Price of Pace from the Home Screen and tap "Turn on alerts".`)}`;
+          a.state = 'done'; dropStash(a);
+        } else a.state = 'failed';
+        renderAsks();
+      });
+      no.addEventListener('click', () => { dropStash(a); ASKS.delete(t); renderAsks(); });
+      act.append(yes, no);
+    }
+    row.append(main, act); host.append(row);
+  }
+}
+window.addEventListener('hashchange', takeAskFromHash);
+
+/* ---------- staying current: an app left open in the background picks up a new release when it is looked at again ---------- */
+const OWN_VERSION = Number((import.meta.url.match(/[?&]v=(\d+)/) || [])[1]) || 0;
+let versionLooked = 0;
+async function checkVersion() {
+  if (!OWN_VERSION || Date.now() - versionLooked < 300000) return;
+  versionLooked = Date.now();
+  try {
+    const live = Number(((await (await fetch(`index.html?_=${Date.now()}`, { cache: 'no-store' })).text()).match(/js\/app\.js\?v=(\d+)/) || [])[1]) || 0;
+    let tried = 0; try { tried = Number(sessionStorage.getItem('csl.reloaded')) || 0; } catch { tried = 0; }
+    if (live > OWN_VERSION && tried !== live) { try { sessionStorage.setItem('csl.reloaded', String(live)); } catch { /* at worst it reloads once more */ } location.reload(); }
+  } catch { /* offline: the next look */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && window.cslBooted) checkVersion(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && window.cslBooted) gatherAsks(); });
 
 (async () => {
   // Private preview: a personal code, or a phone that already gets push alerts, and nothing loads before that.
   const gated = document.documentElement.dataset.gate === 'on';
   const door = await admit({ on: gated, codes: SITE.access.codes, store: (() => { try { return localStorage; } catch { return null; } })(), search: location.search,
-    devicePush: async () => (await pushState(PUSH.key)).state === 'on', cookie: cookieCode });
+    devicePush: async () => (await pushState(PUSH.key)).state === 'on', cookie: cookieCode, granted: (code) => grantedHere(code) });
   if (door.linked) { try { const u = new URL(location.href); u.searchParams.delete('code'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch { /* the link stays as it is */ } }
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=45')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=46')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
+  takeAskFromHash();
   await applyRoute();
+  gatherAsks();
+  if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   setInterval(renderPulse, 5000);
   // Live alerts: where this device stands, and a phone that turned push on but was not yet added tries again.

@@ -45,6 +45,10 @@ export const SITE = {
     { id: 'c10', h: 'a8dca4deae69d37702892f4810ff5f5aa38554438135b74a11ebe5b287bbc4ad' },
     ],
     // Where a reader's request or a phone's enrolment is left, sealed (js/access.js), for push/inbox.py to collect.
+    // Approvals given since the list above was written are in push/grants.json on main, each signed by the alert key.
+    // `revoked` are hashes of approved codes that have been taken away again.
+    grants: 'https://raw.githubusercontent.com/priceofpace1/cold-stretch-live/main/push/grants.json',
+    revoked: [],
     // `also` are further relays of the same kind, tried in order if the first refuses or cannot be reached. The inbox reads them all.
     pipe: { relay: 'https://ntfy.sh', topic: 'pop-19f3aba8e48f3a5cf0d6dbbce4f1', also: ['https://ntfy.adminforge.de', 'https://ntfy.envs.net'] },
   },
