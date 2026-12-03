@@ -28,6 +28,16 @@
     "p256dh": "BJG1Edj8DSUwRyf-W_aGXLbaFsU9tuTEqL9AttrgYfnZxY5OLRGhweberJWIXk3ybnnwbk9vKOxLCRnACWwSFHQ",
     "auth": "BKyj3g11WusvmrAyf2Iidg"
    }
+  },
+  {
+   "id": "device-4",
+   "by": "r716ab2ca",
+   "added": "2026-12-03",
+   "endpoint": "https://web.push.apple.com/QHSku0hYz2pbYSfKwc4CrH6RS4qeR-mKt91Xwp60gtYbT2nE99tTrDCUoc9K-IzFjd75NlUbsAWyJVU1U3qxD132SUxSilSjA5GVh3fNAYyRlj1IGk3eb5wx6zeTRHu4pYtE1yn8VQTnSWKvi6FzGm4tavtJZQuNtJuFELt1X8c",
+   "keys": {
+    "p256dh": "BI2kZhMDFwfThf48F6hInRBDCAd04-Z5dEBAz57t5TRZadzE-I2lbceNAHNIvM94g9uOgMJQ09YcAfJio0E1hvE",
+    "auth": "96b_W4EWFrJ5By_RwKGR4Q"
+   }
   }
  ]
 }
