@@ -29,6 +29,9 @@ export const SITE = {
   // Invite link to the alerts channel (a Discord invite, for example), drawn as a button beside the headline.
   // Empty url: no button is drawn.
   alerts: { label: 'Get alerts', url: '' },
+  // Where the public history of the ledger can be read: every signal is committed there within seconds of firing, and
+  // the commit times are the host's, not the site's. Empty, and the Record page does not mention it.
+  ledgerLog: 'https://github.com/priceofpace1/cold-stretch-live/commits/data/ledger.json',
   // The front door (js/access.js). The switch is data-gate on the <html> element, so the page can hide itself before
   // any script loads. `codes` are the hashes of the personal codes in use; a code is taken away by deleting its line.
   access: {

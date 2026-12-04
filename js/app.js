@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=46';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=46';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=46';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=46';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=46';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=46';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=46';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=46';
-import { cardModel, drawCard } from './card.js?v=46';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=47';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=47';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=47';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=47';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=47';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=47';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=47';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=47';
+import { cardModel, drawCard } from './card.js?v=47';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -45,7 +45,7 @@ const S = {
   games: new Map(), recorded: new Map(), recordedAt: null, ledger: [], index: [],
   model: null, scoresAt: 0, error: null, polls: 0, busy: false, memo: new Map(), histKey: null, yardDay: null, ladder: [],
   mode: (() => { try { return localStorage.getItem('csl.mode') === 'trend' ? 'trend' : 'table'; } catch { return 'table'; } })(), // the table is the board; the charts are a second view of it
-  allDone: false, allFeed: false, allLedger: false, allNext: false, // show every finished game's chart, every signal in the feed, the whole ledger, every game still to tip
+  allDone: false, allRows: false, allFeed: false, allLedger: false, allNext: false, // show every finished game's chart, every signal in the feed, the whole ledger, every game still to tip
   led: { result: 'all', market: 'total' }, // the ledger's filters
 };
 const isToday = () => S.date === today();
@@ -455,6 +455,7 @@ function standRow(g, i) {
   return row;
 }
 const QUOTE_LIVE_MS = 45000;
+const PHONE_ROWS = 10; // games listed on a phone before "Show all"
 
 const heat = (g) => { const st = standing(g); if (!st) return -1; const big = Math.abs(devNow(g) || 0); return (signalOn(g) ? 1000 : 0) + (st.best ? st.best.weight * 100 : 0) + (st.eligible ? 50 : 0) + big; };
 
@@ -655,6 +656,12 @@ function nowRow(g) {
 }
 
 const NEW_SEC = 180; // a signal reads "New" for this long after it fires
+// An over logged this many deviations out or more is marked Strong. The larger the gap, the better the overs have done;
+// unders show no such grading, so they are never marked. A label and nothing else: it changes no signal. Set on
+// December 4, 2026 from the results to that date, so it is judged on what follows (the recorder tracks it as over-strong).
+const STRONG_DEV = 2.5;
+const strongTag = () => { const tag = h('span', 'tag', 'Strong'); tag.title = `An over logged ${STRONG_DEV} deviations out or more`; return tag; };
+const isStrong = (s) => s.side === 'Over' && (s.market === 'total' || s.mkt === 'total') && s.dev != null && Math.abs(s.dev) >= STRONG_DEV;
 const openFirst = (a, b) => (a.s.result === 'Pending' ? 0 : 1) - (b.s.result === 'Pending' ? 0 : 1) || b.s.at - a.s.at;
 
 /**
@@ -669,6 +676,7 @@ function signalRow(g, s, withGame) {
   const who = h('span', 'who');
   who.append(h('span', '', `${name}, ${s.side.toLowerCase()} ${f1(s.line)}${s.price == null || s.priced === 'assumed' ? '' : ` at ${s.price > 0 ? '+' : '−'}${Math.abs(Math.round(s.price))}`}`),
     h('span', 'feed-sub', `${withGame ? `${g.away.name} at ${g.home.name}, ` : ''}${clockLabel(s.minute)}${withGame ? '' : `, score ${s.score}`}${ago ? `, ${ago}` : ''}`));
+  if (isStrong(s) && !s.fault) who.firstChild.append(' ', strongTag());
   if (live) {
     const now = signalNow(s, nowRow(g)), w = signalWords(now, { lastMinute: RULES.lastMinute, lead: RULES.blowoutLead });
     const lasted = now.state === 'gone' ? lastedSec(s, tracked(g)) : null; // how long the bet was there to make
@@ -796,6 +804,7 @@ function nowSignalRow(g, s) {
     h('span', 'bet-call', `${s.side} ${f1(s.line)}${logged}`),
     h('span', 'feed-sub', `${g.away.name} at ${g.home.name}, at ${clockLabel(s.minute)} of the game. Fair was ${f1(s.fair)}${s.dev == null ? '' : `, ${Math.abs(s.dev).toFixed(1)} deviations away`}.`),
     h('span', 'feed-sub', s.own ? ownNote(s) : 'The record counts this quote and no other.'), latest);
+  if (isStrong(s)) who.children[1].append(' ', strongTag());
   b.append(who);
   b.addEventListener('click', () => go(gameHash(g.id, 'total')));
   const bet = s.market === 'total' ? betRow(g, s) : null;
@@ -817,6 +826,7 @@ function logRow(g, s) {
   const price = s.price == null || s.priced === 'assumed' ? '' : ` at ${s.price > 0 ? '+' : '−'}${Math.abs(Math.round(s.price))}`;
   b.append(h('span', `when ${s.fault ? '' : s.result === 'Won' ? 'won' : s.result === 'Lost' ? 'lost' : open ? 'is-open' : ''}`, open ? 'Open' : s.fault ? 'Stalled' : s.result),
     h('span', 'call', `${s.side} ${f1(s.line)}${price}`), h('span', 'game', `${g.away.name} at ${g.home.name}, ${clockLabel(s.minute)}`), h('span', 'what', how));
+  if (isStrong(s) && !s.fault) b.children[1].append(' ', strongTag());
   b.addEventListener('click', () => go(gameHash(g.id, 'total')));
   return b;
 }
@@ -925,7 +935,12 @@ function renderBoard() {
   } else {
     const trendHead = document.querySelector('#stand-head > span'); // the row trend is drawn to the width its column has, once the table is showing
     S.sparkW = trendHead && trendHead.clientWidth > 60 ? trendHead.clientWidth : window.innerWidth <= 860 ? 104 : 150;
-    $('#stand-rows').replaceChildren(...rows.map(standRow));
+    // On a phone a slate is many screens of cards. The list is already in order of closeness to a signal, so it shows
+    // every game with a signal or near one and enough others to make ten, and the rest on request.
+    const narrow = window.innerWidth <= 860, matters = (g) => signalOn(g) || signalsOf(g).some((x) => !x.own) || (g.state === 'in' && Math.abs(devNow(g) || 0) >= RULES.buyDev / 2);
+    const keep = narrow && !S.allRows && S.sort.key === 'near' ? Math.max(PHONE_ROWS, rows.filter(matters).length) : rows.length;
+    $('#stand-rows').replaceChildren(...rows.slice(0, keep).map(standRow));
+    $('#more-rows').hidden = keep >= rows.length; $('#more-rows').textContent = `Show all ${rows.length} games`;
     $('#wall').replaceChildren();
   }
   const unlined = all.filter((g) => g.state === 'in' && !preOf(g)).length;
@@ -1149,6 +1164,11 @@ const IDEA_LABELS = {
   'signal-no-price': 'Without the price test',
   'signal-fresh-line': 'Skipping a sportsbook total that has stood two minutes while six points were scored',
   'signal-repeat': 'Firing again after the gap closes',
+  'signal-overs': 'The signal’s overs alone',
+  'signal-unders': 'The signal’s unders alone',
+  'over-strong': 'Strong overs: logged 2.5 deviations out or more',
+  'under-cold': 'Unders in a game well behind its pace',
+  'mismatch-under': 'Lopsided lines: under the live total early, spread of 20 or more',
   'cold-over': 'Cold-stretch overs: scoring well behind pace',
   'cold-over-lopsided': 'Cold-stretch overs in lopsided games',
 };
@@ -1169,7 +1189,24 @@ function renderRecord() {
   const since = new Date(toUTC(RULES.liveSince)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }), games = new Set(live.map((s) => s.game)).size;
   $('#rec-head').textContent = live.length ? `${live.length} signal${live.length === 1 ? '' : 's'} in ${games} game${games === 1 ? '' : 's'} since ${since}: ${won} won, ${settled.length - won} lost${pushed ? `, ${pushed} pushed` : ''}${open ? `, ${open} still open` : ''}.`
     : back.length ? `No signal has been scored live under the current rule yet. It took effect on ${since}.` : 'No signal has fired yet.';
-  document.querySelector('.sums').hidden = !live.length;
+  { const log = safeLink(SITE.ledgerLog); $('#rec-proof').hidden = !log; if (log) $('#rec-proof-link').href = log; }
+  // The rule that is firing now leads: it is the only stretch of the record no later change has touched. Every rule since
+  // the record began follows, as before.
+  const nowSince = RULE_HISTORY[RULE_HISTORY.length - 1].since, nowLive = live.filter((s) => s.date >= nowSince), nowSettled = nowLive.filter((s) => s.result === 'Won' || s.result === 'Lost');
+  const nowWon = nowSettled.filter((s) => s.result === 'Won').length, nowUnits = nowSettled.reduce((u, s) => u + pay(s), 0), nowDay = new Date(toUTC(nowSince)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const lead = nowSettled.length >= 10 && nowSince > RULES.liveSince;
+  $('#now-block').hidden = !lead;
+  if (lead) {
+    const nowGames = new Set(nowLive.map((s) => s.game)).size, nowOpen = nowLive.filter((s) => s.result === 'Pending').length;
+    $('#rec-head').textContent = `${nowLive.length} signals in ${nowGames} games under the rule now: ${nowWon} won, ${nowSettled.length - nowWon} lost${nowOpen ? `, ${nowOpen} still open` : ''}.`;
+    $('#now-since').textContent = nowDay; $('#all-h').textContent = `Every rule since ${since}`;
+    $('#n-all').textContent = tally(nowLive); $('#n-units').textContent = signed(nowUnits); $('#n-units').className = nowUnits > 0 ? 'is-over' : nowUnits < 0 ? 'is-under' : '';
+    $('#n-over').textContent = tally(nowLive.filter((s) => s.side === 'Over')); $('#n-under').textContent = tally(nowLive.filter((s) => s.side === 'Under'));
+    const strong = nowLive.filter(isStrong), strongSettled = strong.filter((s) => s.result === 'Won' || s.result === 'Lost');
+    $('#n-strong').hidden = strongSettled.length < 5;
+    $('#n-strong').textContent = `Strong overs, logged ${STRONG_DEV} deviations out or more: ${tally(strong)}. The other overs: ${tally(nowLive.filter((s) => s.side === 'Over' && !isStrong(s)))}. The mark was set on December 4 from these same results, so judge it on what follows.`;
+  }
+  document.querySelector('#view-record > .sums').hidden = !live.length;
   $('#r-all').textContent = tally(live);
   $('#r-units').textContent = settled.length ? signed(units) : '–';
   $('#r-units').className = settled.length && units > 0 ? 'is-over' : settled.length && units < 0 ? 'is-under' : '';
@@ -1312,7 +1349,7 @@ function renderRecord() {
   $('#ledger-rows').replaceChildren(...ledgerShown.map((s) => {
     const tr = document.createElement('tr'); tr.tabIndex = 0;
     const price = `${s.price > 0 ? '+' : ''}${s.price}${s.priced === 'Assumed' ? ' est.' : ''}`;
-    for (const [v, c] of [[dayLabel(s.date).split(', ').pop()], [s.matchup], [s.market], [s.side], [clockLabel(s.t)], [s.score], [f1(s.line), 'r'], [price, 'r'], [f1(s.fair), 'r'], [s.dev == null ? '–' : signed(s.dev), 'r'], [`${s.chance}%`, 'r'], [s.final == null ? '' : s.final, 'r'], [s.fault ? `${s.result}, not counted` : s.result, s.fault ? 'quiet' : s.result === 'Won' ? 'won' : s.result === 'Lost' ? 'lost' : '']]) tr.append(h('td', c || '', v));
+    for (const [v, c] of [[dayLabel(s.date).split(', ').pop()], [s.matchup], [s.market], [isStrong(s) ? `${s.side}, strong` : s.side], [clockLabel(s.t)], [s.score], [f1(s.line), 'r'], [price, 'r'], [f1(s.fair), 'r'], [s.dev == null ? '–' : signed(s.dev), 'r'], [`${s.chance}%`, 'r'], [s.final == null ? '' : s.final, 'r'], [s.fault ? `${s.result}, not counted` : s.result, s.fault ? 'quiet' : s.result === 'Won' ? 'won' : s.result === 'Lost' ? 'lost' : '']]) tr.append(h('td', c || '', v));
     forPhone(tr, [1, 6, 11, 12], `${s.market}, ${s.side.toLowerCase()}, ${dayLabel(s.date).split(', ').pop()}`);
     const open = () => go(gameHash(s.game, s.mkt, s.date));
     tr.addEventListener('click', open); tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
@@ -1453,11 +1490,16 @@ function renderAbout() {
     row('What counts as a signal',
       p(`One reading is mostly timing: a basket moves fair before the sportsbook reprices. So the gap is averaged over three minutes and measured in deviations, the usual size of that average on earlier slates, about `, devEl, ' points for a game total.'),
       p(`A signal is logged once the average has stayed ${RULES.buyDev} or more deviations out for ${RULES.holdSec / 60} minutes, between minute ${RULES.firstMinute} and minute ${RULES.lastMinute}, at a price the model’s chance beats by ${Math.round(RULES.margin * 100)} points on the quote showing then. That chance runs high and should not be read as a measured probability: across every recorded game-minute through November 25, where the model gave its side 55 to 65%, the side won 3 to 4 points less often than stated, and at signals the difference has been larger. The test works as a guard against poor prices, not as a measured edge. A gap that has only just appeared is noise more often than not: on the slates recorded through November 24, signals that had held two minutes won 22 of 31, and the ones that had not were close to break-even. Signals are off when the pregame spread is ${RULES.blowoutSpread} or more or the lead is ${RULES.blowoutLead} or more, because the fair number runs high in those games.`)),
+    row('What the record is made of',
+      p('The site began from one idea: a game that goes cold tends to come back to its pace, so the over is worth a look when the sportsbook prices the cold to continue. That is not where the record has come from. Under the rule now, most signals are overs in games running ahead of their pace, where the sportsbook’s total stayed below the fair number for two minutes or more. Signals in a game running well behind its pace have been few.'),
+      p(`Overs have carried it. Replayed on every recorded slate through December 3, the rule’s overs won 55 and lost 27 and its unders won 22 and lost 22, and that difference shows in every version of the rule that has been tried. The larger the gap between the two numbers, the better the overs have done, so an over logged ${STRONG_DEV} deviations out or more is marked Strong. The mark was set on December 4 from those same results and changes no signal; it is judged on what follows.`),
+      p('A fast game is not an edge by itself. Across every recorded game the sportsbook’s live total has been fair whatever the pace, with overs winning about half the time. The signals are the cases where one quote stays behind.')),
     row('The record',
       p('Every signal is logged when it fires and settled on the final score, wins and losses alike. Nothing is deleted afterwards. A signal logged while the score feed was stalled stays in the ledger, marked, and is left out of the figures; the mark is applied by a fixed rule, not by hand. Signals are on the game total and settled at the sportsbook’s live price. Team totals were tracked until November 21 at an estimated price and then dropped; the ones already logged stay on the Record page, counted apart.'),
       p(`The record is short. Signals have been scored live since ${longDay(RULES.liveSince)}, and a few weeks of results prove very little. `, link('See the record', '#/record'), '.')),
     row('How the rule has changed',
       p(`The rule is frozen as of ${monthDay(RULE_HISTORY[RULE_HISTORY.length - 1].since)}. It will be reviewed, not automatically changed, when it has 150 graded signals and again on January 10. Other versions of it run on the same readings and are shown on the Record page; none is promoted on past results alone. Any change to which signals qualify gets a new version and its own record.`),
+      p('Decided on December 4, before that review: if the rule’s unders are at or below the break-even of their prices when it has 150 graded signals, it stops logging unders, under a new version with its own record. Until then both sides are logged and counted as they are now.'),
       p('The rule changes only for a reason given here, and between slates; the one time it was installed during a slate is noted in its entry below. Signals already logged stay in the record under the rule of their day.'),
       ...RULE_HISTORY.map((x) => p(`${longDay(x.since)}. ${x.change}`))),
     row('What this is not',
@@ -1497,6 +1539,7 @@ const seenPrimer = () => { try { return localStorage.getItem('csl.primer') === '
 $('#primer').hidden = seenPrimer();
 $('#primer-ok').addEventListener('click', () => { $('#primer').hidden = true; try { localStorage.setItem('csl.primer', '1'); } catch { /* private mode: it will show again next visit */ } });
 $('#more-games').addEventListener('click', () => { S.allDone = true; render(); });
+$('#more-rows').addEventListener('click', () => { S.allRows = true; render(); });
 $('#feed-more').addEventListener('click', () => { S.allFeed = true; render(); });
 $('#next-more').addEventListener('click', () => { S.allNext = true; render(); });
 $('#ledger-more').addEventListener('click', () => { S.allLedger = true; render(); });
@@ -1841,6 +1884,14 @@ function showGate(door) {
     if (x.n < 10) return;
     $('#gate-n').textContent = String(x.n); $('#gate-rec').textContent = `${x.won}–${x.lost}`; $('#gate-units').textContent = signed(x.units); $('#gate-since').textContent = monthDay(RULES.liveSince);
     $('#gate-figs').hidden = false;
+    // What a reader is asking for, shown as it was logged: the newest settled signals, wins and losses alike.
+    const last = counted().filter((r) => r.result === 'Won' || r.result === 'Lost').sort((a, b) => b.ts - a.ts).slice(0, 5);
+    $('#gate-recent-rows').replaceChildren(...last.map((r) => {
+      const li = h('li');
+      li.append(h('span', `gr-res ${r.result === 'Won' ? 'won' : 'lost'}`, r.result), h('span', 'gr-call', `${r.side} ${f1(r.line)} at ${r.price > 0 ? '+' : '−'}${Math.abs(Math.round(r.price))}`), h('span', 'gr-game', `${r.matchup}, ${clockLabel(r.t)}`), h('span', 'gr-final', `final ${r.final}`));
+      return li;
+    }));
+    $('#gate-recent').hidden = last.length < 3;
   }).catch(() => {});
   $('#gate-again').addEventListener('click', () => { draw(true); $('#gate-email').focus(); });
   ask.addEventListener('submit', async (e) => {
@@ -1952,7 +2003,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wi
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=46')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=47')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   takeAskFromHash();

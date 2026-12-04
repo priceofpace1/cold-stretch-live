@@ -236,7 +236,7 @@ h2 { font: 600 23px/1.2 var(--serif); letter-spacing: -0.005em; }
 .now .when { font-weight: 600; color: var(--ink); }
 .now .bet-call { font-size: 17px; font-weight: 600; }
 #feed.sched { border-left: 3px solid var(--ink); }
-.log button { grid-template-columns: 46px 11em minmax(0, 1fr) auto; min-height: 40px; padding-top: 7px; padding-bottom: 7px; }
+.log button { grid-template-columns: 46px 14.5em minmax(0, 1fr) auto; min-height: 40px; padding-top: 7px; padding-bottom: 7px; }
 .log .when { font-weight: 600; }
 .log .when.won { color: var(--fair); }
 .log .when.is-open { color: var(--ink); }
@@ -838,3 +838,21 @@ html.gated body { padding-bottom: 0; }
 .gate-wait[hidden] { display: none; }
 .gate-wait b { display: block; font-weight: 600; }
 .gate-wait button { margin-top: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--sub); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+
+/* release 47: the rule now leads the record; the Strong mark; a shorter phone board; the last signals at the door */
+.sums-h { margin: 26px 0 10px; font-size: 16px; font-weight: 600; }
+#now-block > .sums-h:first-child { margin-top: 4px; }
+#now-block .sums dd { font-size: 32px; }
+.tag { display: inline-block; margin-left: 2px; padding: 0 6px; border: 1px solid currentColor; font-size: 12px; font-weight: 600; line-height: 1.5; letter-spacing: 0; vertical-align: 1px; white-space: nowrap; }
+.more-rows { margin: 14px 0 0; }
+.more-rows .key { width: 100%; min-height: 44px; }
+.gate-recent { margin: 2px 0 0; }
+.gate-recent[hidden] { display: none; }
+.gate-k { margin: 0 0 6px; font-size: 13px; color: var(--faint); }
+.gate-recent ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.gate-recent li { display: grid; grid-template-columns: 44px minmax(0, auto) minmax(0, 1fr) auto; column-gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 14.5px; }
+.gr-res { font-weight: 600; } .gr-res.lost { font-weight: 400; color: var(--sub); }
+.gr-call { font-weight: 600; white-space: nowrap; }
+.gr-game { color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gr-final { color: var(--faint); font-size: 13px; white-space: nowrap; }
+@media (max-width: 520px) { .gate-recent li { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 1px; } .gr-game { grid-column: 2 / 4; grid-row: 2; font-size: 13.5px; } .gr-final { grid-column: 3; grid-row: 1; } }

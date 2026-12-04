@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=46">
+<link rel="stylesheet" href="css/app.css?v=47">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -40,6 +40,10 @@
       <div><dd id="gate-rec">–</dd><dt>Won–lost</dt></div>
       <div><dd id="gate-units">–</dd><dt>Net units, prices quoted</dt></div>
     </dl>
+    <div class="gate-recent" id="gate-recent" hidden>
+      <p class="gate-k">The last five signals, as they were logged</p>
+      <ul id="gate-recent-rows"></ul>
+    </div>
     <form class="gate-form" id="gate-ask" novalidate hidden>
       <label for="gate-email">Ask for access</label>
       <div class="gate-row"><input type="email" id="gate-email" autocomplete="email" inputmode="email" placeholder="you@example.com" required><button type="submit" class="key is-primary">Request access</button></div>
@@ -196,6 +200,7 @@
           <button type="button" class="th r" data-sort="book">Sportsbook</button><button type="button" class="th r" data-sort="fair">Fair</button><button type="button" class="th r" data-sort="gap">Gap</button><button type="button" class="th r" data-sort="dev">Dev.</button><button type="button" class="th r" data-sort="held">Held</button><button type="button" class="th" data-sort="near">Standing</button>
         </div>
         <div id="stand-rows"></div>
+        <p class="more-rows"><button type="button" class="key" id="more-rows" hidden></button></p>
       </div>
       <p class="quiet small" id="board-unlined" hidden></p>
       <p class="vacant" id="board-empty">Loading the scoreboard.</p>
@@ -227,9 +232,9 @@
         <div class="hist" id="hist"></div>
       </section>
       <section>
-        <h2>What three seasons say</h2>
-        <p class="prose">In 16,086 games since 2022, a top-50 team six or more points behind pace at halftime had lost 9.5 points and got 0.6 back. From there it scored at 101.6% of its pregame pace, across 831 team-games.</p>
-        <p class="prose">So a fair live total is the score plus a normal pace for the time left. There is an edge only when the book prices the cold to continue.</p>
+        <h2>What the games have said</h2>
+        <p class="prose">In 16,086 games from 2022 to 2025, a top-50 team six or more points behind pace at halftime scored at 101.6% of its pregame pace from there. This season, through December 3, 43 such teams scored at 93.5%. A cold stretch coming back is where the site started, not where its record has come from.</p>
+        <p class="prose">Most signals have been overs in games running ahead of pace, where the sportsbook’s total stayed under the fair number. Overs have carried the record and unders have not. <a href="#/about">What the record is made of</a>.</p>
       </section>
     </div>
 
@@ -316,9 +321,20 @@
     <div class="lead">
       <div class="lead-say">
         <h1 class="headline" id="rec-head">The record.</h1>
-        <p class="standfirst">Every signal the recorder has logged, settled against the final score, wins and losses alike. Signals are on the game total, at the price the sportsbook was quoting. <a href="#/about">What counts as a signal</a>.</p>
+        <p class="standfirst">Every signal the recorder has logged, settled against the final score, wins and losses alike. Signals are on the game total, at the price the sportsbook was quoting. <span id="rec-proof" hidden>Each is published to a public log within seconds of firing, where <a id="rec-proof-link" target="_blank" rel="noopener">its history can be checked</a>. </span><a href="#/about">What counts as a signal</a>.</p>
         <p class="share-row"><button type="button" class="key" data-share="record">Share the record</button></p>
       </div>
+    </div>
+    <div id="now-block" hidden>
+      <h2 class="sums-h">The rule now, since <span id="now-since">November 25</span></h2>
+      <dl class="sums">
+        <div><dt>Won–lost</dt><dd id="n-all">–</dd></div>
+        <div><dt>Units, 1 risked per signal</dt><dd id="n-units">–</dd></div>
+        <div><dt>Overs</dt><dd id="n-over">–</dd></div>
+        <div><dt>Unders</dt><dd id="n-under">–</dd></div>
+      </dl>
+      <p class="note" id="n-strong" hidden></p>
+      <h2 class="sums-h" id="all-h">Every rule since November 19</h2>
     </div>
     <dl class="sums">
       <div><dt>Won–lost, scored live</dt><dd id="r-all">–</dd></div>
@@ -494,7 +510,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=46"></script>
+<script type="module" src="js/app.js?v=47"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {
