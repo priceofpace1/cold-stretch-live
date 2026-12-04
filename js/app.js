@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=47';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=47';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=47';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=47';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=47';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=47';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=47';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=47';
-import { cardModel, drawCard } from './card.js?v=47';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=48';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=48';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=48';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=48';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=48';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=48';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=48';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=48';
+import { cardModel, drawCard } from './card.js?v=48';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -1469,14 +1469,23 @@ function setupSite() {
   }
 }
 
+/** The rule now, side by side, as a sentence: its overs and its unders in the live record. */
+function sidesNow() {
+  const since = RULE_HISTORY[RULE_HISTORY.length - 1].since, rows = counted().filter((x) => x.date >= since && (x.result === 'Won' || x.result === 'Lost'));
+  const n = (side, res) => rows.filter((x) => x.side === side && x.result === res).length;
+  if (rows.length < 20) return 'Under the rule now the overs have done better than the unders.';
+  return `Under the rule now, its overs have won ${n('Over', 'Won')} and lost ${n('Over', 'Lost')}, and its unders have won ${n('Under', 'Won')} and lost ${n('Under', 'Lost')}.`;
+}
 function renderAbout() {
   const host = $('#about');
   // One deviation in points: the yardstick of the newest slate, not the first night's. The page is drawn once, often before
   // the recorder's files have arrived, so this one figure is filled in again on every pass.
   const latest = S.index.length ? S.index[S.index.length - 1].yard_total : null;
   const dev = S.yardDay && S.yardDay.total ? f1(S.yardDay.total) : latest ? f1(latest) : '1.5';
-  if (host.childElementCount) { const e = $('#about-dev'); if (e) e.textContent = dev; return; }
+  if (host.childElementCount) { const e = $('#about-dev'); if (e) e.textContent = dev; const sd = $('#about-sides'); if (sd) sd.textContent = sidesNow(); return; }
   const devEl = h('span', '', dev); devEl.id = 'about-dev';
+  // The two sides under the rule now, from the ledger as it stands, so the sentence never goes stale.
+  const sidesEl = h('span', '', sidesNow()); sidesEl.id = 'about-sides';
   const p = (...parts) => { const e = h('p'); e.append(...parts.map((x) => (typeof x === 'string' ? document.createTextNode(x) : x))); return e; };
   const link = (text, href, out) => { const a = h('a', '', text); a.href = href; if (out) { a.target = '_blank'; a.rel = 'noopener'; } return a; };
   const row = (title, ...paras) => { const r = h('div', 'about-row'), body = h('div'); body.append(...paras); r.append(h('h2', '', title), body); return r; };
@@ -1492,7 +1501,7 @@ function renderAbout() {
       p(`A signal is logged once the average has stayed ${RULES.buyDev} or more deviations out for ${RULES.holdSec / 60} minutes, between minute ${RULES.firstMinute} and minute ${RULES.lastMinute}, at a price the model’s chance beats by ${Math.round(RULES.margin * 100)} points on the quote showing then. That chance runs high and should not be read as a measured probability: across every recorded game-minute through November 25, where the model gave its side 55 to 65%, the side won 3 to 4 points less often than stated, and at signals the difference has been larger. The test works as a guard against poor prices, not as a measured edge. A gap that has only just appeared is noise more often than not: on the slates recorded through November 24, signals that had held two minutes won 22 of 31, and the ones that had not were close to break-even. Signals are off when the pregame spread is ${RULES.blowoutSpread} or more or the lead is ${RULES.blowoutLead} or more, because the fair number runs high in those games.`)),
     row('What the record is made of',
       p('The site began from one idea: a game that goes cold tends to come back to its pace, so the over is worth a look when the sportsbook prices the cold to continue. That is not where the record has come from. Under the rule now, most signals are overs in games running ahead of their pace, where the sportsbook’s total stayed below the fair number for two minutes or more. Signals in a game running well behind its pace have been few.'),
-      p(`Overs have carried it. Replayed on every recorded slate through December 3, the rule’s overs won 55 and lost 27 and its unders won 22 and lost 22, and that difference shows in every version of the rule that has been tried. The larger the gap between the two numbers, the better the overs have done, so an over logged ${STRONG_DEV} deviations out or more is marked Strong. The mark was set on December 4 from those same results and changes no signal; it is judged on what follows.`),
+      p('Overs have carried it. ', sidesEl, ` That difference shows in every version of the rule that has been tried, on every recorded slate. The larger the gap between the two numbers, the better the overs have done, so an over logged ${STRONG_DEV} deviations out or more is marked Strong. The mark was set on December 4 from those same results and changes no signal; it is judged on what follows.`),
       p('A fast game is not an edge by itself. Across every recorded game the sportsbook’s live total has been fair whatever the pace, with overs winning about half the time. The signals are the cases where one quote stays behind.')),
     row('The record',
       p('Every signal is logged when it fires and settled on the final score, wins and losses alike. Nothing is deleted afterwards. A signal logged while the score feed was stalled stays in the ledger, marked, and is left out of the figures; the mark is applied by a fixed rule, not by hand. Signals are on the game total and settled at the sportsbook’s live price. Team totals were tracked until November 21 at an estimated price and then dropped; the ones already logged stay on the Record page, counted apart.'),
@@ -2003,7 +2012,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wi
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=47')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=48')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   takeAskFromHash();
