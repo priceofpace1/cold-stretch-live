@@ -379,8 +379,57 @@ class Recording(unittest.TestCase):
         self.assertIsInstance(json.load(open(os.path.join(self.dir.name, 'ledger.json'))), list)
         self.assertEqual(day['yardstick']['source'], 'model.json', 'no earlier slate, so the shipped yardstick is used and stored with the day')
         ladder = json.load(open(os.path.join(self.dir.name, 'ladder.json')))
-        self.assertEqual({r['rule'] for r in ladder}, {v[0] for v in record.VARIANTS} | {record.SHADOW[0]} | {i[0] for i in record.IDEAS})
-        self.assertEqual(len(ladder), (len(record.VARIANTS) + 1 + len(record.IDEAS)) * len(record.STAGES))
+        self.assertEqual({r['rule'] for r in ladder}, {v[0] for v in record.VARIANTS} | {record.SHADOW[0]} | {i[0] for i in record.IDEAS} | {e[0] for e in record.EXTRAS})
+        self.assertEqual(len(ladder), (len(record.VARIANTS) + 1 + len(record.IDEAS) + len(record.EXTRAS)) * len(record.STAGES))
+
+    def test_a_new_comparison_is_tallied_on_every_stored_slate_once_without_a_new_rule(self):
+        self.add(0, 10, 15, 15, 150.5); self.add(60, 11, 17, 15, 150.5); self.store.save()
+        self.assertTrue(record.migrate(self.dir.name)); self.assertFalse(record.migrate(self.dir.name))
+        rules = json.load(open(os.path.join(self.dir.name, 'rules.json'))); self.assertEqual((rules['version'], rules['ladder']), (record.RULES_VERSION, record.LADDER_REV))
+        ledger = open(os.path.join(self.dir.name, 'ledger.json')).read()
+        rules['ladder'] = record.LADDER_REV - 1; json.dump(rules, open(os.path.join(self.dir.name, 'rules.json'), 'w'))   # as left by the recorder before the comparison existed
+        self.assertTrue(record.migrate(self.dir.name), 'the stored slates are gone through again')
+        self.assertEqual(open(os.path.join(self.dir.name, 'ledger.json')).read(), ledger, 'and the ledger is exactly as it was')
+        self.assertEqual(json.load(open(os.path.join(self.dir.name, 'rules.json')))['version'], record.RULES_VERSION, 'under the same rule')
+        self.assertFalse(record.migrate(self.dir.name))
+
+    def test_a_heavy_favourite_coasts_only_where_the_line_is_lopsided(self):
+        for t, share in ((10, 1.0), (20, 1.0), (30, 0.5), (38, 0.1), (40, 0.0), (43, 0.0)):
+            plain = record.fair(150, -19.5, t, 30, 40); wide = record.fair(150, -20, t, 30, 40); road = record.fair(150, 20, t, 40, 30)
+            k = 1.0 if t <= 38 else max(0, (40 - t) / 2)
+            base = record.fair(150, -20, t, 30, 40); record_coast = record.COAST
+            try:
+                record.COAST = 0.0; nocut = record.fair(150, -20, t, 30, 40); nocut_road = record.fair(150, 20, t, 40, 30)
+            finally: record.COAST = record_coast
+            self.assertAlmostEqual(nocut['fh'] - wide['fh'], record.COAST * share * k, places=6, msg=f'home favourite at minute {t}')
+            self.assertAlmostEqual(nocut['fa'], wide['fa'], msg='the underdog is left alone')
+            self.assertAlmostEqual(nocut_road['fa'] - road['fa'], record.COAST * share * k, places=6, msg='a road favourite the same')
+            self.assertEqual((wide['hshort'], wide['ashort']), (nocut['hshort'], nocut['ashort']), 'pace is measured as before')
+        a = record.fair(150, -19.5, 20, 30, 40); real = record.COAST
+        try: record.COAST = 0.0; b = record.fair(150, -19.5, 20, 30, 40)
+        finally: record.COAST = real
+        self.assertEqual(a, b, 'a game lined under the mark is untouched, so no signal can change')
+
+    def test_the_lopsided_line_under_is_tracked_beside_the_record(self):
+        def g(pre, final=None, t0=4.0, stalled=False):
+            x = dict(id='g', date='20261117', away='Away U', home='Home St', pre=list(pre), final=final, r=[])
+            for i in range(14): t = t0 + i * 0.5; x['r'].append([i * 30, t, 8 + i, 10 + 2 * i, 160.5 - i, -18, -105, -115])
+            return x
+        self.assertEqual(record.mismatch_under(g((150, -19.5))), [], 'not lopsided: nothing')
+        s = record.mismatch_under(g((150, -24.5), final=[60, 95]))
+        self.assertEqual(len(s), 1); s = s[0]
+        self.assertEqual((s['side'], s['t'], s['line'], s['price'], s['priced'], s['result'], s['mkt']), ('Under', 6.0, 156.5, -115, 'DraftKings', 'Won', 'total'), 'the first reading from minute six, at the under price')
+        self.assertEqual(record.mismatch_under(g((150, 24.5), final=[95, 62]))[0]['result'], 'Lost', 'a road favourite counts the same; 157 beats 156.5')
+        self.assertEqual(record.mismatch_under(g((150, -24.5)))[0]['result'], 'Pending')
+        self.assertEqual(record.mismatch_under(g((150, -24.5), t0=13.0)), [], 'first seen after minute twelve: left alone')
+        self.assertEqual(record.signals_for(g((150, -24.5), final=[60, 95])), [], 'and the rule itself stays silent in such a game')
+
+    def test_unders_in_a_cold_game_are_tracked_apart(self):
+        cold = self.game([-6] * 8, a0=20, h0=22, final=[60, 60]); warm = self.game([-6] * 8, a0=36, h0=38, final=[60, 60])
+        for g, want in ((cold, True), (warm, False)):
+            sig = [s for s in record.signals_for(g) if s['mkt'] == 'total']; self.assertEqual([s['side'] for s in sig], ['Under'])
+            self.assertEqual(record.cold_at(g, sig[0]), want); self.assertEqual(len(record.under_cold(g)), 1 if want else 0)
+        self.assertFalse(record.cold_at(cold, dict(score='nonsense', t=20)))
 
     def test_stored_slates_are_judged_again_when_the_rules_change(self):
         self.add(0, 10, 15, 15, 150.5)

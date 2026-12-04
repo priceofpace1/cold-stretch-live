@@ -15,6 +15,12 @@ class Words(unittest.TestCase):
         self.assertEqual((p['url'], p['tag']), ('#/game/20261129/401923306/total', '20261129|401923306|total|Under'))
         self.assertNotIn('passes to', send.payload_of(dict(ROW, priced='assumed'))['body'])
         self.assertEqual(send.payload_of(dict(ROW, priced='assumed'))['title'], 'Under 140.5: Niagara at Maine')
+        over = dict(ROW, side='Over', dev=2.61, line=147.5)
+        self.assertEqual(send.payload_of(over)['title'], 'Strong over 147.5 at −120: Niagara at Maine', 'an over 2.5 deviations out or more says so')
+        self.assertEqual(send.payload_of(dict(over, dev=2.49))['title'], 'Over 147.5 at −120: Niagara at Maine')
+        self.assertEqual(send.payload_of(dict(ROW, dev=-3.4))['title'][:5], 'Under', 'an under is never called strong')
+        import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'recorder')); import record
+        self.assertEqual(send.STRONG_DEV, record.STRONG_DEV, 'the alert and the recorder mark the same overs')
     def test_the_price_cap_and_the_clock(self):
         self.assertEqual([send.cap_odds(x) for x in (55, 50, 45, 60, 0)], ['−122', '−100', '+122', '−150', None])
         self.assertEqual([send.clock_of(x) for x in (10.8, 28.17, 20, 41)], ['1H 9:12', '2H 11:50', '2H 20:00', 'OT'])

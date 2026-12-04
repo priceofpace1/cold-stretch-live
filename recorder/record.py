@@ -20,6 +20,13 @@ OD = "https://sports.core.api.espn.com/v2/sports/basketball/leagues/mens-college
 # It does not shrink as the game runs out; what a point is worth does, and the chance test covers that.
 # Readings from minute A0 feed the average; signals fire between minutes T0 and T1.
 BUY_DEV, MARGIN, A0, T0, T1, BLOW_LEAD, BLOW_SPREAD = 2.0, 0.05, 2, 4, 34, 15, 20
+# In a game lined at BLOW_SPREAD or more the favourite's second half comes in light: over 107 such games to December 4,
+# 2026 it ran about three points under its pregame pace while the underdog's did not, and the fair number ran that much
+# high all game. COAST points come off the favourite's rest-of-game estimate there, all of it until halftime and then in
+# step with the half remaining. Two points, not three: the size has not been steady (nearer four early, nearer one
+# since), so two-thirds is corrected. It applies only where signals are switched off, so it changes no signal.
+COAST = 2.0
+STRONG_DEV = 2.5   # an over logged this many deviations out or more is marked Strong on the site: a label, tracked below
 WINDOW, CARRY = 180, 60   # seconds averaged; how old the reading before the window may be and still be carried into the average
 # An average exists only when the window itself holds this many readings and they reach back over all but 30 seconds of
 # it. One fresh reading and a stale one carried forward are not a three-minute average: a page that had just opened used
@@ -57,8 +64,39 @@ IDEAS = (('signal-teams', {'markets': ('away', 'home')}, None),           # team
          ('signal-no-price', {'margin': None}, None),                      # without the price test: what the test adds or removes
          ('signal-fresh-line', {'fresh': True}, None),                     # nothing while the sportsbook total has stood two minutes with six points scored: a quote that may be stale
          ('signal-repeat', {'again': 1.0}, None),                          # let a market fire again after its gap has closed
+         ('signal-overs', {}, lambda s: s['side'] == 'Over'),              # the signal's two sides apart: the question for the review at 150 graded signals
+         ('signal-unders', {}, lambda s: s['side'] == 'Under'),
+         ('over-strong', {}, lambda s: s['side'] == 'Over' and abs(s['dev']) >= STRONG_DEV),   # the overs the site marks Strong, from December 4
          ('cold-over', {}, lambda s: s['spot'] == 'Cold spot'),            # the original thesis: the over when scoring is well behind pace
          ('cold-over-lopsided', {'lopsided': True}, lambda s: s['spot'] == 'Cold spot'))
+def cold_at(g, s):
+    """Whether the game was five or more points behind its pregame pace when signal s was logged."""
+    try: a, h = (int(x) for x in s['score'].split('-'))
+    except Exception: return False
+    f = fair(g['pre'][0], g['pre'][1], s['t'], a, h)
+    return f['ashort'] + f['hshort'] >= 5
+def under_cold(g, yard=None):
+    """Beside the record: the signal's unders in a game well behind its pace, the one place unders have held up."""
+    return [s for s in signals_for(g, yard) if s['side'] == 'Under' and cold_at(g, s)]
+MISMATCH_FROM, MISMATCH_TO = 6.0, 12.0   # the minutes of the first half the lopsided-line under is taken between
+def mismatch_under(g, yard=None):
+    """Beside the record, never in it: in a game lined at BLOW_SPREAD or more, the under on the live total at the first
+    reading from minute MISMATCH_FROM that the score feed is following, at the price quoted. The rule is silent in these
+    games; over 100 of them to December 4, 2026 this went 60-40. It needs no fair number and no gap."""
+    if not g.get('pre') or abs(g['pre'][1]) < BLOW_SPREAD: return []
+    fin = g.get('final'); final = None if not fin else fin[0] + fin[1]
+    for r in rolled(g):
+        if r['stalled'] or r['t'] < MISMATCH_FROM: continue
+        if r['t'] > MISMATCH_TO: return []
+        line = r['bt']; price = r['up'] if r['up'] is not None else -115; f = r['f']
+        res = 'Pending' if final is None else 'Push' if final == line else 'Won' if final < line else 'Lost'
+        return [dict(id=f"{g['id']}|total|Under|mismatch", date=g['date'], game=g['id'], matchup=f"{g['away']} at {g['home']}", mkt='total', market='Game total', side='Under', spot='Lopsided line',
+                     ts=r['ts'], t=round(r['t'], 1), score=f"{r['a']}-{r['h']}", line=line, price=price, priced='DraftKings' if r['up'] is not None else 'Assumed',
+                     fair=round(f['fa'] + f['fh'], 1), final=final, result=res)]
+    return []
+# Ideas that are not the signal with one argument changed: (name, a function of a game giving its signals).
+EXTRAS = (('under-cold', under_cold), ('mismatch-under', mismatch_under))
+LADDER_REV = 2   # raise this when a comparison is added, so every stored slate is tallied under it once (see migrate)
 STAGES = (('all', 0, 41), ('4 to 20', 0, 20), ('20 to 34', 20, 34), ('34 to 38', 34, 41))
 RULES_VERSION = '2026-11-25.1'   # change this whenever a rule, window or variant changes, and add it to RULE_STARTS
 # The first slate each rule was scored live on, oldest first. A slate scored live keeps the signals logged that day for
@@ -91,6 +129,10 @@ def fair(total, hsp, t, a, h):
     """total, hsp = closing total and home spread (negative = home favoured); a, h = away and home points at elapsed minute t."""
     ht0 = total / 2 - hsp / 2; at0 = total / 2 + hsp / 2; c = coef(t); k = 1.0 if t <= 38 else max(0, (40 - t) / 2)
     hr, hshort = rest(c, ht0, at0, h, a); ar, ashort = rest(c, at0, ht0, a, h)
+    if abs(hsp) >= BLOW_SPREAD:   # a heavy favourite coasts (see COAST)
+        cut = COAST * max(0.0, min(1.0, (40 - t) / 20.0))
+        if hsp < 0: hr = max(0, hr - cut)
+        else: ar = max(0, ar - cut)
     return dict(fh=h + hr * k, fa=a + ar * k, hshort=hshort, ashort=ashort, sd_team=c['sd_team'], sd_total=c['sd_total'])
 def cdf(z):
     zs = [r[0] for r in CDF]
@@ -359,6 +401,7 @@ class Store:
             ladder = [r for r in ladder if r['date'] != date]
             runs = [(rule, [s for g in gl for s in signals_for(g, yard, k, window, arm, rule == SHADOW[0], hold=HOLD if rule in ('signal', SHADOW[0]) else 0)]) for rule, k, window, arm in VARIANTS + (SHADOW,)]   # the comparison rules fire at once, as they always have
             runs += [(rule, [s for g in gl for s in signals_for(g, yard, **extra) if keep is None or keep(s)]) for rule, extra, keep in IDEAS]
+            runs += [(rule, [s for g in gl for s in make(g, yard)]) for rule, make in EXTRAS]
             for rule, every in runs:   # what each rule or idea would have done, overall and by stage of the game
                 for stage, lo, hi in STAGES:
                     sig = [s for s in every if lo <= s['t'] < hi]; res = [s['result'] for s in sig]
@@ -379,9 +422,9 @@ def migrate(out):
     A slate scored live keeps the signals logged that day (see RULE_STARTS); slates from before the record began are
     judged again from their readings. The ladder and daily summaries are rebuilt for every slate. Returns True if it ran."""
     path = os.path.join(out, 'rules.json')
-    try: current = json.load(open(path)).get('version')
-    except Exception: current = None
-    if current == RULES_VERSION: return False
+    try: was = json.load(open(path)); current = was.get('version'); ladder_rev = was.get('ladder')
+    except Exception: current = ladder_rev = None
+    if current == RULES_VERSION and ladder_rev == LADDER_REV: return False
     store = Store(out); tdir = os.path.join(out, 'tracks')
     for name in sorted(os.listdir(tdir)):
         if name.endswith('.json'): store.day(name[:-5])
@@ -389,7 +432,7 @@ def migrate(out):
         try: os.remove(os.path.join(out, stale))
         except OSError: pass
     store.save()
-    json.dump({'version': RULES_VERSION, 'signal': {'deviations': BUY_DEV, 'average_seconds': WINDOW, 'hold_seconds': HOLD, 'margin': MARGIN, 'minutes': [T0, T1], 'stalled': {'clock_seconds': STALL_SEC, 'points': STALL_PTS, 'line_points': STALL_LINE}, 'readings': MIN_READINGS},
+    json.dump({'version': RULES_VERSION, 'ladder': LADDER_REV, 'signal': {'deviations': BUY_DEV, 'average_seconds': WINDOW, 'hold_seconds': HOLD, 'margin': MARGIN, 'minutes': [T0, T1], 'stalled': {'clock_seconds': STALL_SEC, 'points': STALL_PTS, 'line_points': STALL_LINE}, 'readings': MIN_READINGS},
                'history': [{'since': d, 'version': v, 'change': why} for d, v, why in RULE_STARTS]}, open(path, 'w'))
     return True
 

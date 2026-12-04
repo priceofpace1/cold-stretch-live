@@ -162,6 +162,10 @@ test('the rule history ends with the rule in force and matches the recorder', ()
   assert.equal(RULE_HISTORY[0].since, RULES.liveSince, 'the record begins with the first rule scored live');
   for (const h of RULE_HISTORY) assert.ok(py.includes(`('${h.since}', '${h.version}', '${h.change}')`), `the recorder carries ${h.version} in the same words`);
   assert.equal(Number(/T1, BLOW_LEAD, BLOW_SPREAD = [^\n]*?, (\d+), \d+, \d+\n/.exec(py)[1]), RULES.lastMinute, 'and stops at the same minute');
+  assert.equal(Number(/^COAST = ([\d.]+)/m.exec(py)[1]), RULES.coast, 'and takes the same points off a heavy favourite');
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'), send = readFileSync(new URL('../push/send.py', import.meta.url), 'utf8'), strong = /^STRONG_DEV = ([\d.]+)/m.exec(py)[1];
+  assert.equal(/const STRONG_DEV = ([\d.]+);/.exec(app)[1], strong, 'the page marks the same overs Strong as the recorder tracks');
+  assert.equal(/^STRONG_DEV = ([\d.]+)/m.exec(send)[1], strong, 'and the alert says so for the same ones');
 });
 
 test('how long an open signal stayed bettable', () => {

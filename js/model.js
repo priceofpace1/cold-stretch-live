@@ -31,6 +31,7 @@ export const RULES = Object.freeze({
   lastMinute: 34,
   blowoutLead: 15, // no signals at or beyond this lead
   blowoutSpread: 20, // or this pregame spread
+  coast: 2, // points taken off a heavy favourite's rest-of-game estimate where the spread is that wide (recorder/record.py COAST)
   staleMs: 100000, // a live line older than this is not acted on
   measureFrom: 4, // the slate summary and the yardstick count readings between these minutes (the recorder uses the same window)
   measureTo: 34,
@@ -199,9 +200,13 @@ export function createModel(json) {
     const c = coef(t);
     const fade = t <= 38 ? 1 : Math.max(0, (40 - t) / 2); // the last two minutes run the estimate down to the score
     const [homeRest, homeShort] = rest(c, homeTotal, awayTotal, homePts, awayPts);
-    const [awayRest, awayShort] = rest(c, awayTotal, homeTotal, awayPts, homePts);
+    const [awayRest0, awayShort] = rest(c, awayTotal, homeTotal, awayPts, homePts);
+    // A heavy favourite's second half comes in light, so where the line is lopsided its estimate is cut: all of the cut
+    // until halftime, then in step with the half remaining. Signals are off in these games, so no signal changes.
+    const wide = Math.abs(pre[1]) >= RULES.blowoutSpread, cut = wide ? RULES.coast * Math.max(0, Math.min(1, (40 - t) / 20)) : 0;
+    const homeRestC = wide && pre[1] < 0 ? Math.max(0, homeRest - cut) : homeRest, awayRest = wide && pre[1] >= 0 ? Math.max(0, awayRest0 - cut) : awayRest0;
     const away = awayPts + awayRest * fade;
-    const home = homePts + homeRest * fade;
+    const home = homePts + homeRestC * fade;
     const pace = (p) => (t >= 4 ? p / c.share : null);
     return {
       away, home, total: away + home,

@@ -9,6 +9,7 @@ Nothing here decides or grades a signal. It turns a ledger row into words and de
 import argparse, base64, json, os, sys, time, urllib.parse, urllib.request
 
 SITE = 'https://priceofpace.com'
+STRONG_DEV = 2.5    # an over logged this many deviations out or more is called strong (recorder/record.py STRONG_DEV, js/app.js)
 MARGIN = 5          # the rule's price test: the model's chance must clear the price's break-even by this many points
 KEY_FILE = 'private_key.pem'
 # Push services a browser can hand out. An address anywhere else is refused, so this cannot be made to post to a
@@ -35,7 +36,8 @@ def payload_of(row):
     bits = ['%s%s.' % (clock_of(row.get('t')), (', ' + str(row['score']).replace('-', '–')) if row.get('score') else ''),
             'Fair %.1f, %.1f deviations from the sportsbook.' % (row['fair'], abs(row['dev']))]
     if cap and quoted: bits.append('At %s the rule passes to %s.' % (row['line'], cap))
-    return {'title': '%s %s%s: %s' % (row['side'], row['line'], ' at ' + odds(row['price']) if quoted else '', row['matchup']),
+    strong = row['side'] == 'Over' and row.get('mkt', 'total') == 'total' and row.get('dev') is not None and abs(row['dev']) >= STRONG_DEV
+    return {'title': '%s %s%s: %s' % ('Strong over' if strong else row['side'], row['line'], ' at ' + odds(row['price']) if quoted else '', row['matchup']),
             'body': ' '.join(bits), 'url': '#/game/%s/%s/total' % (row['date'], row['game']), 'tag': '%s|%s' % (row['date'], row['id'])}
 
 def valid(sub):
