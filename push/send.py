@@ -93,12 +93,26 @@ def send_all(payload, key_dir, subs=None):
     if not os.path.exists(os.path.join(key_dir, KEY_FILE)): print('no alert key: nothing sent', flush=True); return tally
     for s in (subscribers() if subs is None else subs): tally[send_one(s, payload, key_dir)] += 1
     return tally
+# Which signals interrupt someone. 'overs': every over, and never an under: unders were dropped on December 5, 2026.
+# 'strong-overs': only an over logged STRONG_DEV deviations out or more. 'all': every signal, as it was until that day,
+# when a 95-game slate sent 24 alerts and went 6-15 (unders 0-5). Over every recorded slate to that date strong overs
+# were 27-11, about two a slate, against 28-22 for the other overs and 17-20 for unders.
+ALERT_ON = 'overs'
+def wanted(row, policy=None):
+    """Whether a logged signal is pushed to phones under the alert policy."""
+    policy = policy or ALERT_ON
+    if row.get('mkt', 'total') != 'total' or row.get('fault'): return False
+    if policy == 'all': return True
+    if row.get('side') != 'Over': return False
+    return policy == 'overs' or (row.get('dev') is not None and abs(row['dev']) >= STRONG_DEV)
+
 def send_signals(rows, key_dir):
-    """What the recorder calls with the signals it has just published. Never raises."""
+    """What the recorder calls with the signals it has just published: the ones wanted() passes are sent, in order,
+    and one tally comes back for each of those. Never raises."""
     out = []
     for row in rows:
         try:
-            if row.get('mkt') != 'total' or row.get('fault'): continue
+            if not wanted(row): continue
             t = send_all(payload_of(row), key_dir); print('ALERT', row['id'], json.dumps(t), flush=True); out.append(t)
         except Exception as e: print('alert error', str(e)[:120], flush=True)
     return out

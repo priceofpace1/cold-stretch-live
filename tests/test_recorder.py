@@ -349,19 +349,28 @@ class Recording(unittest.TestCase):
         for k in ('id', 'date', 'game', 'matchup', 'side', 'line', 'price', 'fair', 'dev', 'chance', 't', 'score'): self.assertIn(k, sig[0], 'the alert is written from these')
         record.alert(sig, key_dir=os.path.join(self.dir.name, 'no-key-here'), wait=True)
         record.alert([{'broken': True}], key_dir=self.dir.name, wait=True)
-        import types; seen = []; real = sys.modules.get('send'); sys.modules['send'] = types.SimpleNamespace(send_signals=lambda rows, key: seen.append((rows[0]['id'], key)))
+        import types; seen = []; real = sys.modules.get('send'); sys.modules['send'] = types.SimpleNamespace(send_signals=lambda rows, key: seen.append((rows[0]['id'], key)), wanted=lambda r: True)
         try: record.alert(sig, key_dir='K', wait=True)
         finally:
             if real is not None: sys.modules['send'] = real
             else: del sys.modules['send']
         self.assertEqual(seen, [('g|total|Over', 'K')], 'the sender is really called with the new signal')
-        sys.modules['send'] = types.SimpleNamespace(send_signals=lambda rows, key: [{'sent': 2, 'gone': 0, 'failed': 1}])
+        sys.modules['send'] = types.SimpleNamespace(send_signals=lambda rows, key: [{'sent': 2, 'gone': 0, 'failed': 1}], wanted=lambda r: True)
         try: record.alert(sig, key_dir='K', wait=True, out=self.dir.name); record.alert(sig, key_dir='K', wait=True, out=self.dir.name)
         finally:
             if real is not None: sys.modules['send'] = real
             else: del sys.modules['send']
         log = json.load(open(os.path.join(self.dir.name, 'alerts.json')))
         self.assertEqual([(x['id'], x['ts'], x['sent'], x['failed']) for x in log], [('g|total|Over', sig[0]['ts'], 2, 1)] * 2, 'what went out is kept as counts and times')
+        # the real sender's policy decides which signals are logged as sent: a quiet one leaves no line
+        if real is not None: sys.modules['send'] = real
+        else: sys.modules.pop('send', None)
+        import importlib; sys.path.insert(0, os.path.join(ROOT, 'push')); snd = importlib.import_module('send'); real_all = snd.send_all
+        snd.send_all = lambda payload, key: {'sent': 1, 'gone': 0, 'failed': 0}
+        quiet = [dict(sig[0], id='q|total|Under', side='Under', dev=-2.9)]; loud = dict(sig[0], id='s|total|Over', side='Over', dev=2.8)
+        try: record.alert(quiet + [loud], key_dir='K', wait=True, out=self.dir.name)
+        finally: snd.send_all = real_all
+        self.assertEqual([x['id'] for x in json.load(open(os.path.join(self.dir.name, 'alerts.json')))][2:], ['s|total|Over'], 'the over alone was sent and logged')
         self.assertGreaterEqual(log[0]['sent_at'], 1)
 
     def test_announcing_never_raises(self):

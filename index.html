@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=49">
+<link rel="stylesheet" href="css/app.css?v=50">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -34,7 +34,7 @@
   <div class="gate-in">
     <p class="wordmark">The Price of Pace</p>
     <h1 class="gate-head" id="gate-h">Live college basketball totals, measured against a fair number.</h1>
-    <p class="gate-deck">The Price of Pace is in private preview. It follows every game against the sportsbook’s live total, logs each signal before the result is known, and grades all of them on the record.</p>
+    <p class="gate-deck">The Price of Pace is in private preview. It follows every game against the sportsbook’s live total, logs each over it calls before the result is known, and grades them on the record.</p>
     <dl class="gate-figs" id="gate-figs" hidden>
       <div><dd id="gate-n">–</dd><dt>Signals graded since <span id="gate-since">Nov 19</span></dt></div>
       <div><dd id="gate-rec">–</dd><dt>Won–lost</dt></div>
@@ -188,7 +188,7 @@
           <summary>How to read these charts</summary>
           <p class="note" id="sigma-note"></p>
         </details>
-        <p class="gloss"><span><i class="k-line"></i>Three-minute average</span><span><i class="k-thin"></i>Each reading</span><span><i class="k-band"></i>Within 2 deviations: no trade</span><span><i class="k-low"></i>Book low: over side</span><span><i class="k-high"></i>Book high: under side</span><span><i class="k-off"></i>Lopsided game: signals off</span></p>
+        <p class="gloss"><span><i class="k-line"></i>Three-minute average</span><span><i class="k-thin"></i>Each reading</span><span><i class="k-band"></i>Within 2 deviations: no trade</span><span><i class="k-low"></i>Book low: over side</span><span><i class="k-high"></i>Book high: no call</span><span><i class="k-off"></i>Lopsided game: signals off</span></p>
       </div>
       <p class="note" id="table-key" hidden><span class="q"></span>live quote&emsp;<span class="q d"></span>quote more than 45 seconds old&emsp;<span class="key-wide">Sorted by closeness to a signal; a column heading sorts by that column. Trend: the three-minute average of fair minus sportsbook since the tip, in deviations, with the rule’s mark dotted on both sides. Upright line: a signal logged. Dot: where it stands now. Bar: its range.</span><span class="key-narrow">Sorted by closeness to a signal. Each line is the gap since the tip; the dotted lines are the rule’s mark.</span></p>
       <div class="wall" id="wall" hidden></div>
@@ -196,7 +196,7 @@
       <div class="panel stand" id="stand" hidden>
         <div class="stand-head" id="stand-head">
           <button type="button" class="th" data-sort="game">Game</button><button type="button" class="th" data-sort="clock">Clock</button><span>Trend since tip</span>
-          <span class="axis" aria-hidden="true"><span class="z-l">Under side</span><span class="z-r">Over side</span><i style="left:0%">−4</i><i style="left:25%">−2</i><i style="left:50%">0</i><i style="left:75%">+2</i><i style="left:100%">+4</i></span>
+          <span class="axis" aria-hidden="true"><span class="z-l">Book high</span><span class="z-r">Book low: over side</span><i style="left:0%">−4</i><i style="left:25%">−2</i><i style="left:50%">0</i><i style="left:75%">+2</i><i style="left:100%">+4</i></span>
           <button type="button" class="th r" data-sort="book">Sportsbook</button><button type="button" class="th r" data-sort="fair">Fair</button><button type="button" class="th r" data-sort="gap">Gap</button><button type="button" class="th r" data-sort="dev">Dev.</button><button type="button" class="th r" data-sort="held">Held</button><button type="button" class="th" data-sort="near">Standing</button>
         </div>
         <div id="stand-rows"></div>
@@ -234,7 +234,7 @@
       <section>
         <h2>What the games have said</h2>
         <p class="prose">In 16,086 games from 2022 to 2025, a top-50 team six or more points behind pace at halftime scored at 101.6% of its pregame pace from there. This season, through December 3, 43 such teams scored at 93.5%. A cold stretch coming back is where the site started, not where its record has come from.</p>
-        <p class="prose">Most signals have been overs in games running ahead of pace, where the sportsbook’s total stayed under the fair number. Overs have carried the record and unders have not. <a href="#/about">What the record is made of</a>.</p>
+        <p class="prose">The signals are overs, most of them in games running ahead of pace, where the sportsbook’s total stayed below the fair number. <a href="#/about">What the record is made of</a>.</p>
       </section>
     </div>
 
@@ -321,7 +321,7 @@
     <div class="lead">
       <div class="lead-say">
         <h1 class="headline" id="rec-head">The record.</h1>
-        <p class="standfirst">Every signal the recorder has logged, settled against the final score, wins and losses alike. Signals are on the game total, at the price the sportsbook was quoting. <span id="rec-proof" hidden>Each is published to a public log within seconds of firing, where <a id="rec-proof-link" target="_blank" rel="noopener">its history can be checked</a>. </span><a href="#/about">What counts as a signal</a>.</p>
+        <p class="standfirst">Every over the recorder has logged, settled against the final score, wins and losses alike, on the game total at the price the sportsbook was quoting. Unders were dropped on December 5 and are not counted. <span id="rec-proof" hidden>Each is published to a public log within seconds of firing, where <a id="rec-proof-link" target="_blank" rel="noopener">its history can be checked</a>. </span><a href="#/about">What counts as a signal</a>.</p>
         <p class="share-row"><button type="button" class="key" data-share="record">Share the record</button></p>
       </div>
     </div>
@@ -330,8 +330,6 @@
       <dl class="sums">
         <div><dt>Won–lost</dt><dd id="n-all">–</dd></div>
         <div><dt>Units, 1 risked per signal</dt><dd id="n-units">–</dd></div>
-        <div><dt>Overs</dt><dd id="n-over">–</dd></div>
-        <div><dt>Unders</dt><dd id="n-under">–</dd></div>
       </dl>
       <p class="note" id="n-strong" hidden></p>
       <h2 class="sums-h" id="all-h">Every rule since November 19</h2>
@@ -410,7 +408,7 @@
       <div class="fold-body">
       <div class="block">
         <h3>How close the book runs to fair, slate by slate</h3>
-        <p class="note">Apart is the average distance between the sportsbook and fair, in points. Low and high are the share of readings where the three-minute average had the book 2 or more deviations under or over fair. Choose a slate to open its board.</p>
+        <p class="note">Apart is the average distance between the sportsbook and fair, in points. Low and high are the share of readings where the three-minute average had the book 2 or more deviations below or above fair. Choose a slate to open its board.</p>
         <div class="sheet" id="days-sheet">
           <table class="first-wraps is-days">
             <thead><tr><th>Slate</th><th class="r">Games</th><th class="r">Readings</th><th class="r">Apart</th><th class="r">Low</th><th class="r">High</th></tr></thead>
@@ -510,7 +508,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=49"></script>
+<script type="module" src="js/app.js?v=50"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

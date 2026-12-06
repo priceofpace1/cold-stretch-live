@@ -537,7 +537,7 @@ def alert(rows, key_dir=None, wait=False, out=None):
                 path = os.path.join(out, 'alerts.json'); now = int(time.time())
                 try: log = json.load(open(path))
                 except Exception: log = []
-                total = [r for r in rows if r.get('mkt') == 'total' and not r.get('fault')]
+                total = [r for r in rows if send.wanted(r)]   # the ones that were sent: see ALERT_ON in push/send.py
                 log += [dict(id=r['id'], date=r['date'], ts=r['ts'], sent_at=now, **t) for r, t in zip(total, tallies)]
                 json.dump(log[-2000:], open(path + '.tmp', 'w'), separators=(',', ':')); os.replace(path + '.tmp', path)
         except Exception as e: print('alert error', str(e)[:120], flush=True)

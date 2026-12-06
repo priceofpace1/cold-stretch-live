@@ -37,7 +37,13 @@ class Words(unittest.TestCase):
     def test_the_shipped_list_is_well_formed_and_never_raises(self):
         self.assertIsInstance(send.subscribers(fresh=False), list)
         self.assertEqual(send.send_signals([dict(ROW, mkt='away')], '/nonexistent'), [])
-        self.assertEqual(send.send_signals([ROW], '/nonexistent'), [{'sent': 0, 'gone': 0, 'failed': 0}], 'no key: nothing is sent and nothing breaks')
+        strong = dict(ROW, side='Over', dev=2.7, id='g|total|Over'); weak = dict(strong, dev=2.2); under = dict(ROW, dev=-3.4)
+        self.assertEqual(send.send_signals([strong], '/nonexistent'), [{'sent': 0, 'gone': 0, 'failed': 0}], 'no key: nothing is sent and nothing breaks')
+        # an under never interrupts anyone
+        self.assertEqual(send.ALERT_ON, 'overs')
+        self.assertEqual([send.wanted(r) for r in (strong, weak, under, dict(strong, fault='stalled'), dict(strong, mkt='home'))], [True, True, False, False, False])
+        self.assertEqual(len(send.send_signals([under, weak, strong, under, strong], '/nonexistent')), 3, 'one tally for each alert sent, none for an under')
+        self.assertEqual([send.wanted(r, 'strong-overs') for r in (strong, weak, under, dict(strong, dev=None))], [True, False, False, False]); self.assertEqual([send.wanted(r, 'all') for r in (strong, weak, under)], [True, True, True])
 
 try:
     import pywebpush, http_ece, py_vapid  # noqa: F401
