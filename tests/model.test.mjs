@@ -90,7 +90,8 @@ test('a signal fires once, at 2 deviations of the average, and settles on the fi
   const line = open[0].line;
   assert.equal(totals(rows, { away: Math.ceil(line / 2) + 1, home: Math.ceil(line / 2) + 1 })[0].result, 'Won');
   assert.equal(totals(rows, { away: Math.floor(line / 2) - 2, home: Math.floor(line / 2) - 2 })[0].result, 'Lost');
-  assert.equal(totals(steady([0, -3, -3, -3, -3, -3]))[0].side, 'Under');
+  assert.deepEqual(totals(steady([0, -3, -3, -3, -3, -3])), [], 'overs only: a book above fair is measured and never called');
+  assert.deepEqual(RULES.sides, ['Over']);
 });
 
 test('one deviation is a number of points, the same early and late; what it is worth is not', () => {

@@ -26,6 +26,10 @@ export const RULES = Object.freeze({
   // The first slate scored live. Signals logged from then on stand as logged, under the rule of their day (see
   // RULE_HISTORY). Earlier slates were recorded before the record began and are scored after the fact.
   liveSince: '20261119',
+  // The sides the rule may call. Unders were dropped on December 6, 2026; the test for an over has not changed since
+  // oversSince, so the overs from that date on are read as one record.
+  sides: Object.freeze(['Over']),
+  oversSince: '20261125',
   markets: Object.freeze(['total']), // a signal fires on the game total alone
   firstMinute: 4, // signals only between these elapsed minutes
   lastMinute: 34,
@@ -45,6 +49,7 @@ export const RULE_HISTORY = Object.freeze([
   { since: '20261119', version: '2026-11-19.2', change: 'A signal must still carry its edge on the quote showing when it fires, not only on the three-minute average.' },
   { since: '20261122', version: '2026-11-22.1', change: 'Signals stop at minute 34, not 38: the model knows nothing of fouling and clock play. An average needs three readings of its own covering two and a half minutes, and the recorder keeps a reading every 30 seconds. Team totals are dropped: their lines were implied from the total and spread, and their price was an estimate.' },
   { since: '20261125', version: '2026-11-25.1', change: 'No signal on a stalled score feed: when the game clock has stood for five minutes, when four points have gone up or the sportsbook total has moved four points while it stood, or when a game is first seen already standing still. Signals logged on such readings before this date are marked and left out of the headline record. A signal now waits for its gap to hold: the three-minute average must stay two deviations out for a further two minutes, and the signal is logged at the line and price showing then. On the slates recorded through November 24, signals that had held two minutes won 22 of 31, and the others were close to break-even. The rule was installed at about 8 PM Central on November 24, during that slate, and no further signal was logged for it.' },
+  { since: '20261206', version: '2026-12-06.1', change: 'Unders dropped: the rule calls overs only. The test for an over is unchanged, so the overs logged since November 25 and those logged from this date are read as one record. Unders logged before this date are no longer shown or counted.' },
 ]);
 
 /**
@@ -263,7 +268,7 @@ export function createModel(json) {
    */
   function track(pre, readings, opts = {}) {
     const windowSec = opts.windowSec == null ? RULES.windowSec : opts.windowSec;
-    const buyDev = opts.buyDev == null ? RULES.buyDev : opts.buyDev;
+    const buyDev = opts.buyDev == null ? RULES.buyDev : opts.buyDev, sides = opts.sides || RULES.sides;
     const cover = Math.max(0, windowSec - 30);
     const keys = ['total', 'away', 'home'];
     let hist = [];
@@ -304,9 +309,10 @@ export function createModel(json) {
         m.price = quoted == null ? -115 : quoted;
         m.quoted = quoted != null;
         const size = Math.abs(m.avgDev);
-        m.reach = j.eligible && size > 0 && m.chance >= breakEven(m.price) + RULES.margin ? size : 0;
+        const callable = sides.includes(m.side); // overs only: the other side is measured and never called
+        m.reach = callable && j.eligible && size > 0 && m.chance >= breakEven(m.price) + RULES.margin ? size : 0;
         if (m.reach >= buyDev) m.signal = 'buy';
-        else if (j.eligible && size >= RULES.leanDev) m.signal = 'lean';
+        else if (callable && j.eligible && size >= RULES.leanDev) m.signal = 'lean';
       });
       out.push({ ts: r[0], t: r[1], away: r[2], home: r[3], ready, stalled: false, quote: [r[6] == null ? null : r[6], r[7] == null ? null : r[7]], ...j });
     }

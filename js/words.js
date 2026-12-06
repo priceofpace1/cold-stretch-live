@@ -124,12 +124,14 @@ export const RULE_BRIEF = Object.freeze({
   '2026-11-19.2': 'the three-minute average gap 2 deviations out, logged the moment it got there, minutes 4 to 38, game and team totals',
   '2026-11-22.1': 'the three-minute average gap 2 deviations out, logged the moment it got there, minutes 4 to 34, game totals only',
   '2026-11-25.1': 'the three-minute average gap 2 deviations out and held there 2 minutes, minutes 4 to 34, game totals only, nothing on a stalled score feed',
+  '2026-12-06.1': 'overs only: the three-minute average gap 2 deviations out on the over and held there 2 minutes, minutes 4 to 34, game totals only, nothing on a stalled score feed',
 });
 /** The same rules as the board says them: shorter, with the distance in points where the day's deviation is known. */
 const RULE_SHORT = Object.freeze({
   '2026-11-19.2': (pts) => `three-minute average gap of 2 deviations${pts}, logged when first reached, minutes 4 to 38`,
   '2026-11-22.1': (pts) => `three-minute average gap of 2 deviations${pts}, logged when first reached, minutes 4 to 34`,
   '2026-11-25.1': (pts) => `three-minute average gap of 2 deviations${pts}, held 2 minutes, minutes 4 to 34`,
+  '2026-12-06.1': (pts) => `overs only, three-minute average gap of 2 deviations${pts}, held 2 minutes, minutes 4 to 34`,
 });
 export function ruleLine(d) {
   const short = RULE_SHORT[d.version];

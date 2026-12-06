@@ -64,47 +64,22 @@ IDEAS = (('signal-teams', {'markets': ('away', 'home')}, None),           # team
          ('signal-no-price', {'margin': None}, None),                      # without the price test: what the test adds or removes
          ('signal-fresh-line', {'fresh': True}, None),                     # nothing while the sportsbook total has stood two minutes with six points scored: a quote that may be stale
          ('signal-repeat', {'again': 1.0}, None),                          # let a market fire again after its gap has closed
-         ('signal-overs', {}, lambda s: s['side'] == 'Over'),              # the signal's two sides apart: the question for the review at 150 graded signals
-         ('signal-unders', {}, lambda s: s['side'] == 'Under'),
          ('over-strong', {}, lambda s: s['side'] == 'Over' and abs(s['dev']) >= STRONG_DEV),   # the overs the site marks Strong, from December 4
          ('cold-over', {}, lambda s: s['spot'] == 'Cold spot'),            # the original thesis: the over when scoring is well behind pace
          ('cold-over-lopsided', {'lopsided': True}, lambda s: s['spot'] == 'Cold spot'))
-def cold_at(g, s):
-    """Whether the game was five or more points behind its pregame pace when signal s was logged."""
-    try: a, h = (int(x) for x in s['score'].split('-'))
-    except Exception: return False
-    f = fair(g['pre'][0], g['pre'][1], s['t'], a, h)
-    return f['ashort'] + f['hshort'] >= 5
-def under_cold(g, yard=None):
-    """Beside the record: the signal's unders in a game well behind its pace, the one place unders have held up."""
-    return [s for s in signals_for(g, yard) if s['side'] == 'Under' and cold_at(g, s)]
-MISMATCH_FROM, MISMATCH_TO = 6.0, 12.0   # the minutes of the first half the lopsided-line under is taken between
-def mismatch_under(g, yard=None):
-    """Beside the record, never in it: in a game lined at BLOW_SPREAD or more, the under on the live total at the first
-    reading from minute MISMATCH_FROM that the score feed is following, at the price quoted. The rule is silent in these
-    games; over 100 of them to December 4, 2026 this went 60-40. It needs no fair number and no gap."""
-    if not g.get('pre') or abs(g['pre'][1]) < BLOW_SPREAD: return []
-    fin = g.get('final'); final = None if not fin else fin[0] + fin[1]
-    for r in rolled(g):
-        if r['stalled'] or r['t'] < MISMATCH_FROM: continue
-        if r['t'] > MISMATCH_TO: return []
-        line = r['bt']; price = r['up'] if r['up'] is not None else -115; f = r['f']
-        res = 'Pending' if final is None else 'Push' if final == line else 'Won' if final < line else 'Lost'
-        return [dict(id=f"{g['id']}|total|Under|mismatch", date=g['date'], game=g['id'], matchup=f"{g['away']} at {g['home']}", mkt='total', market='Game total', side='Under', spot='Lopsided line',
-                     ts=r['ts'], t=round(r['t'], 1), score=f"{r['a']}-{r['h']}", line=line, price=price, priced='DraftKings' if r['up'] is not None else 'Assumed',
-                     fair=round(f['fa'] + f['fh'], 1), final=final, result=res)]
-    return []
 # Ideas that are not the signal with one argument changed: (name, a function of a game giving its signals).
-EXTRAS = (('under-cold', under_cold), ('mismatch-under', mismatch_under))
-LADDER_REV = 2   # raise this when a comparison is added, so every stored slate is tallied under it once (see migrate)
+EXTRAS = ()   # none now: the two there were, both unders, went with the unders on December 6, 2026
+LADDER_REV = 3   # raise this when a comparison is added, so every stored slate is tallied under it once (see migrate)
 STAGES = (('all', 0, 41), ('4 to 20', 0, 20), ('20 to 34', 20, 34), ('34 to 38', 34, 41))
-RULES_VERSION = '2026-11-25.1'   # change this whenever a rule, window or variant changes, and add it to RULE_STARTS
+SIDES = ('Over',)   # the sides the rule may call. Unders were dropped on December 6, 2026: the over test itself did not change
+RULES_VERSION = '2026-12-06.1'   # change this whenever a rule, window or variant changes, and add it to RULE_STARTS
 # The first slate each rule was scored live on, oldest first. A slate scored live keeps the signals logged that day for
 # good: when the rule changes they are settled and annotated, never judged again. Slates from before the first entry
 # were recorded before the record began and are judged again under the current rule, after the fact.
 RULE_STARTS = (('20261119', '2026-11-19.2', 'A signal must still carry its edge on the quote showing when it fires, not only on the three-minute average.'),
                ('20261122', '2026-11-22.1', 'Signals stop at minute 34, not 38: the model knows nothing of fouling and clock play. An average needs three readings of its own covering two and a half minutes, and the recorder keeps a reading every 30 seconds. Team totals are dropped: their lines were implied from the total and spread, and their price was an estimate.'),
-               ('20261125', '2026-11-25.1', 'No signal on a stalled score feed: when the game clock has stood for five minutes, when four points have gone up or the sportsbook total has moved four points while it stood, or when a game is first seen already standing still. Signals logged on such readings before this date are marked and left out of the headline record. A signal now waits for its gap to hold: the three-minute average must stay two deviations out for a further two minutes, and the signal is logged at the line and price showing then. On the slates recorded through November 24, signals that had held two minutes won 22 of 31, and the others were close to break-even. The rule was installed at about 8 PM Central on November 24, during that slate, and no further signal was logged for it.'))
+               ('20261125', '2026-11-25.1', 'No signal on a stalled score feed: when the game clock has stood for five minutes, when four points have gone up or the sportsbook total has moved four points while it stood, or when a game is first seen already standing still. Signals logged on such readings before this date are marked and left out of the headline record. A signal now waits for its gap to hold: the three-minute average must stay two deviations out for a further two minutes, and the signal is logged at the line and price showing then. On the slates recorded through November 24, signals that had held two minutes won 22 of 31, and the others were close to break-even. The rule was installed at about 8 PM Central on November 24, during that slate, and no further signal was logged for it.'),
+               ('20261206', '2026-12-06.1', 'Unders dropped: the rule calls overs only. The test for an over is unchanged, so the overs logged since November 25 and those logged from this date are read as one record. Unders logged before this date are no longer shown or counted.'))
 def rule_of(date):
     """The rule a slate was scored live under, or None for a slate from before the record began."""
     return next((v for d, v, _ in reversed(RULE_STARTS) if date >= d), None)
@@ -241,7 +216,7 @@ def held_for(g, start, ts, t, hold, hold_by):
         p0, p1 = poss_at(g, start[1]), poss_at(g, ts)
         return p0 is not None and p1 is not None and p1 - p0 >= HOLD_POSS
     return True
-def signals_for(g, yard=None, k=BUY_DEV, window=WINDOW, arm=None, lopsided=False, again=None, last=T1, markets=MARKETS, guard=True, hold=HOLD, hold_by='wall', margin=MARGIN, fresh=False, run_break=RUN_BREAK):
+def signals_for(g, yard=None, k=BUY_DEV, window=WINDOW, arm=None, lopsided=False, again=None, last=T1, markets=MARKETS, guard=True, hold=HOLD, hold_by='wall', margin=MARGIN, fresh=False, run_break=RUN_BREAK, sides=SIDES):
     """First reading per market and side whose averaged gap has sat k deviations from zero for `hold` seconds, at a price
     the chance clears on that reading. hold=0 fires on the first reading at k, the rule before November 25.
     arm: if given, the reading before it must already have been that many deviations out on the same side.
@@ -290,7 +265,7 @@ def signals_for(g, yard=None, k=BUY_DEV, window=WINDOW, arm=None, lopsided=False
             if again is not None:   # the gap has closed, or flipped: this market can be bought again
                 for held in ('Over', 'Under'):
                     if (key, held) in fired and (held != side or size < again): fired.discard((key, held))
-            if size <= 0 or (margin is not None and p < break_even(paid) + margin): continue
+            if size <= 0 or side not in sides or (margin is not None and p < break_even(paid) + margin): continue   # sides: overs only
             now_ok[(key, side)] = size
             if size >= k and held and (arm is None or prev_ok.get((key, side), 0) >= arm) and (key, side) not in fired:
                 fired.add((key, side)); count[(key, side)] = nth = count.get((key, side), 0) + 1

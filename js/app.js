@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=50';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=50';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=50';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=50';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=50';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=50';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=50';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=50';
-import { cardModel, drawCard } from './card.js?v=50';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=51';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=51';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=51';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=51';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=51';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=51';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=51';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=51';
+import { cardModel, drawCard } from './card.js?v=51';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -616,13 +616,18 @@ const payOf = (s) => (s.result === 'Won' ? (s.price > 0 ? s.price / 100 : 100 / 
 // on the Method page that says so.
 const isUnder = (s) => s.side === 'Under';
 function oversOnly(rows) {
-  const all = Array.isArray(rows) ? rows : [], gone = all.filter((s) => isUnder(s) && (s.mkt || '') === 'total' && !s.fault);
+  const all = Array.isArray(rows) ? rows : [], gone = all.filter((s) => isUnder(s) && (s.mkt || '') === 'total' && !s.fault && s.date >= RULES.liveSince);
   S.unders = { won: gone.filter((s) => s.result === 'Won').length, lost: gone.filter((s) => s.result === 'Lost').length };
   return all.filter((s) => !isUnder(s));
 }
 // The research rows that are overs by construction. The others mix both sides and wait for the recorder to rerun them.
+// A ladder file made before the recorder dropped unders still carries rows that mix both sides: from such a file only these are shown.
 const OVER_RULES = new Set(['signal-overs', 'over-strong', 'cold-over', 'cold-over-lopsided']);
-const oversLadder = (rows) => (Array.isArray(rows) ? rows : []).filter((r) => OVER_RULES.has(r.rule)).map((r) => (r.rule === 'signal-overs' ? { ...r, rule: 'signal' } : r));
+function oversLadder(rows) {
+  const all = Array.isArray(rows) ? rows : [];
+  if (!all.some((r) => r.rule === 'signal-unders')) return all; // made since: every row is overs only
+  return all.filter((r) => OVER_RULES.has(r.rule)).map((r) => (r.rule === 'signal-overs' ? { ...r, rule: 'signal' } : r));
+}
 const counted = () => S.ledger.filter((s) => s.date >= RULES.liveSince && !s.fault && ((s.mkt || '') === 'total' || s.market === 'Game total'));
 /**
  * The figures of a set of graded signals, one unit risked on each at the price quoted: net units, return per unit,
@@ -1203,7 +1208,7 @@ function renderRecord() {
   { const log = safeLink(SITE.ledgerLog); $('#rec-proof').hidden = !log; if (log) $('#rec-proof-link').href = log; }
   // The rule that is firing now leads: it is the only stretch of the record no later change has touched. Every rule since
   // the record began follows, as before.
-  const nowSince = RULE_HISTORY[RULE_HISTORY.length - 1].since, nowLive = live.filter((s) => s.date >= nowSince), nowSettled = nowLive.filter((s) => s.result === 'Won' || s.result === 'Lost');
+  const nowSince = RULES.oversSince, nowLive = live.filter((s) => s.date >= nowSince), nowSettled = nowLive.filter((s) => s.result === 'Won' || s.result === 'Lost');
   const nowWon = nowSettled.filter((s) => s.result === 'Won').length, nowUnits = nowSettled.reduce((u, s) => u + pay(s), 0), nowDay = new Date(toUTC(nowSince)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
   const lead = nowSettled.length >= 10 && nowSince > RULES.liveSince;
   $('#now-block').hidden = !lead;
@@ -1266,7 +1271,7 @@ function renderRecord() {
     if (!rules.childElementCount) {
       const tab = (host, key, val, text) => { const b = h('button', '', text); b.type = 'button'; b.dataset.v = val; b.addEventListener('click', () => { S.rec[key] = val; renderRecord(); }); host.append(b); };
       tab(rules, 'rule', 'all', 'All rules');
-      RULE_HISTORY.forEach((r, i) => tab(rules, 'rule', r.version, i === RULE_HISTORY.length - 1 ? `Frozen rule, since ${monthDay(r.since)}` : `Rule of ${monthDay(r.since)}`));
+      RULE_HISTORY.forEach((r, i) => tab(rules, 'rule', r.version, i === RULE_HISTORY.length - 1 ? `Rule now, since ${monthDay(r.since)}` : `Rule of ${monthDay(r.since)}`));
       tab(ranges, 'range', 'all', 'All dates'); tab(ranges, 'range', '7', 'Last 7 days'); tab(ranges, 'range', '30', 'Last 30 days');
     }
     for (const b of rules.children) b.setAttribute('aria-pressed', String(b.dataset.v === S.rec.rule));
@@ -1483,11 +1488,11 @@ function setupSite() {
 /** The sentence that says unders were dropped, with what they had done. Filled in again once the ledger has arrived. */
 function undersNote() {
   const u = S.unders || { won: 0, lost: 0 }, n = u.won + u.lost;
-  return `Unders were dropped on December 5, 2026. The site calls overs only, and the record counts overs only, from its first day.${n ? ` The ${n} unders logged before then, ${u.won} won and ${u.lost} lost, are not shown here; they remain in the public change log.` : ' The unders logged before then are not shown here; they remain in the public change log.'}`;
+  return `Unders were dropped on December 5, 2026, and the rule itself stopped calling them the next day. The record counts overs only, from its first day.${n ? ` The ${n} unders logged before then, ${u.won} won and ${u.lost} lost, are not shown here; they remain in the public change log.` : ' The unders logged before then are not shown here; they remain in the public change log.'}`;
 }
 /** The rule now as a sentence: what its signals have done in the live record. */
 function sidesNow() {
-  const since = RULE_HISTORY[RULE_HISTORY.length - 1].since, rows = counted().filter((x) => x.date >= since && (x.result === 'Won' || x.result === 'Lost'));
+  const since = RULES.oversSince, rows = counted().filter((x) => x.date >= since && (x.result === 'Won' || x.result === 'Lost'));
   const n = (side, res) => rows.filter((x) => x.side === side && x.result === res).length;
   if (rows.length < 20) return 'The rule now has too few graded signals to say much.';
   return `Since the rule now took effect its signals have won ${n('Over', 'Won')} and lost ${n('Over', 'Lost')}.`;
@@ -1525,7 +1530,7 @@ function renderAbout() {
       p('Every signal is logged when it fires and settled on the final score, wins and losses alike. Nothing is deleted afterwards, with the one exception given below: unders, dropped on December 5. A signal logged while the score feed was stalled stays in the ledger, marked, and is left out of the figures; the mark is applied by a fixed rule, not by hand. Signals are on the game total and settled at the sportsbook’s live price. Team totals were tracked until November 21 at an estimated price and then dropped; the ones already logged stay on the Record page, counted apart.'),
       p(`The record is short. Signals have been scored live since ${longDay(RULES.liveSince)}, and a few weeks of results prove very little. `, link('See the record', '#/record'), '.')),
     row('How the rule has changed',
-      p(`The rule is frozen as of ${monthDay(RULE_HISTORY[RULE_HISTORY.length - 1].since)}. It will be reviewed, not automatically changed, when it has 150 graded signals and again on January 10. Other versions of it run on the same readings and are shown on the Record page; none is promoted on past results alone. Any change to which signals qualify gets a new version and its own record.`),
+      p(`The test for an over is frozen as of ${monthDay(RULES.oversSince)}. It will be reviewed, not automatically changed, when it has 150 graded signals and again on January 10. Other versions of it run on the same readings and are shown on the Record page; none is promoted on past results alone. Any change to which signals qualify gets a new version and its own record.`),
       p(undersEl),
       p('The rule changes only for a reason given here, and between slates; the one time it was installed during a slate is noted in its entry below. Signals already logged stay in the record under the rule of their day.'),
       ...RULE_HISTORY.map((x) => p(`${longDay(x.since)}. ${x.change}`))),
@@ -2030,7 +2035,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wi
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=50')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=51')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   takeAskFromHash();
