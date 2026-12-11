@@ -12,13 +12,13 @@ class Words(unittest.TestCase):
         p = send.payload_of(ROW)
         self.assertEqual(p['title'], 'Under 140.5 at −120: Niagara at Maine')
         self.assertEqual(p['body'], '1H 9:12, 20–14. Fair 137.6, 2.4 deviations from the sportsbook. At 140.5 the rule passes to −122.')
+        ladder = send.payload_of(dict(ROW, side='Over', worth=[[139.5, 57], [140.5, 54], [141.5, 50], [142.5, 0]]))['body']
+        self.assertEqual(ladder, '1H 9:12, 20–14. Worth up to 57¢ at 139.5, 54¢ at 140.5, 50¢ at 141.5, before fees. Fair 137.6, 2.4 deviations from the sportsbook. At 140.5 the rule passes to −122.', 'the price ladder comes first; a rung worth nothing is left out')
         self.assertEqual((p['url'], p['tag']), ('#/game/20261129/401923306/total', '20261129|401923306|total|Under'))
         self.assertNotIn('passes to', send.payload_of(dict(ROW, priced='assumed'))['body'])
         self.assertEqual(send.payload_of(dict(ROW, priced='assumed'))['title'], 'Under 140.5: Niagara at Maine')
         over = dict(ROW, side='Over', dev=2.61, line=147.5)
-        self.assertEqual(send.payload_of(over)['title'], 'Strong over 147.5 at −120: Niagara at Maine', 'an over 2.5 deviations out or more says so')
-        self.assertEqual(send.payload_of(dict(over, dev=2.49))['title'], 'Over 147.5 at −120: Niagara at Maine')
-        self.assertEqual(send.payload_of(dict(ROW, dev=-3.4))['title'][:5], 'Under', 'an under is never called strong')
+        self.assertEqual(send.payload_of(over)['title'], 'Over 147.5 at −120: Niagara at Maine', 'every alert is the alert tier now: the title is the call and the price')
         import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'recorder')); import record
         self.assertEqual(send.STRONG_DEV, record.STRONG_DEV, 'the alert and the recorder mark the same overs')
     def test_the_price_cap_and_the_clock(self):
@@ -38,11 +38,13 @@ class Words(unittest.TestCase):
         self.assertIsInstance(send.subscribers(fresh=False), list)
         self.assertEqual(send.send_signals([dict(ROW, mkt='away')], '/nonexistent'), [])
         strong = dict(ROW, side='Over', dev=2.7, id='g|total|Over'); weak = dict(strong, dev=2.2); under = dict(ROW, dev=-3.4)
-        self.assertEqual(send.send_signals([strong], '/nonexistent'), [{'sent': 0, 'gone': 0, 'failed': 0}], 'no key: nothing is sent and nothing breaks')
+        self.assertEqual(send.send_signals([dict(strong, tier=True)], '/nonexistent'), [{'sent': 0, 'gone': 0, 'failed': 0}], 'no key: nothing is sent and nothing breaks')
         # an under never interrupts anyone
-        self.assertEqual(send.ALERT_ON, 'overs')
-        self.assertEqual([send.wanted(r) for r in (strong, weak, under, dict(strong, fault='stalled'), dict(strong, mkt='home'))], [True, True, False, False, False])
-        self.assertEqual(len(send.send_signals([under, weak, strong, under, strong], '/nonexistent')), 3, 'one tally for each alert sent, none for an under')
+        self.assertEqual(send.ALERT_ON, 'tier')
+        tier = dict(strong, tier=True)
+        self.assertEqual([send.wanted(r) for r in (tier, strong, weak, under, dict(under, tier=True), dict(tier, fault='stalled'), dict(tier, mkt='home'))], [True, False, False, False, False, False, False], 'only the alert tier, and never an under')
+        self.assertEqual(len(send.send_signals([under, weak, tier, strong, tier], '/nonexistent')), 2, 'one tally for each alert sent, none for the rest')
+        self.assertEqual([send.wanted(r, 'overs') for r in (strong, weak, under)], [True, True, False])
         self.assertEqual([send.wanted(r, 'strong-overs') for r in (strong, weak, under, dict(strong, dev=None))], [True, False, False, False]); self.assertEqual([send.wanted(r, 'all') for r in (strong, weak, under)], [True, True, True])
 
 try:

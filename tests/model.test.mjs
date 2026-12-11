@@ -296,3 +296,14 @@ test('a signal waits for its gap to hold two minutes', () => {
   const minute = steady(Array(8).fill(4));
   assert.deepEqual(held(minute).map((s) => s.at - atOnce([150, 0], minute, null)[0].at), [120]);
 });
+
+test('the cents ladder is the chance less the margin, and matches the recorder', () => {
+  // recorder/record.py alert_rows for a 150 total, home favoured by 4.5, 24-21 at minute 14.4
+  const py = {"fair": 144.94896404000002, "sd": 13.3932, "rungs": [[141.5, 54], [142.5, 51], [143.5, 48], [144.5, 45]]};
+  const j = model.judge([150, -4.5], 14.4, 24, 21, 140.5, -4.5), m = { fair: j.fair.away + j.fair.home, sd: py.sd };
+  close(m.fair, py.fair, 'the same fair value');
+  assert.deepEqual(py.rungs.map(([line]) => [line, model.worth(m, line)]), py.rungs, 'the same cents at each total');
+  assert.equal(model.worth(m, 141.5), Math.floor(100 * (1 - model.cdf((141.5 - m.fair) / m.sd) - RULES.margin) + 1e-9), 'the chance there less the margin, rounded down');
+  assert.ok(model.worth(m, 139.5) > model.worth(m, 141.5), 'a lower total is worth more');
+  assert.equal(model.worth({ fair: null, sd: 9 }, 140.5), null);
+});

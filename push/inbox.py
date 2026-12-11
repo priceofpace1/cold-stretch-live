@@ -134,7 +134,7 @@ def post_relays(relays, topic, text):
             with urllib.request.urlopen(urllib.request.Request('%s/%s' % (relay, topic), data=text.encode(), method='POST', headers={'User-Agent': 'priceofpace-inbox'}), timeout=15) as r: took += 1 if r.status == 200 else 0
         except Exception: pass
     return took
-WELCOME = {'title': 'Alerts are on', 'body': 'This phone now gets every signal as it is logged: the call, the price and how far the price can slip.', 'url': '#/board', 'tag': 'welcome'}
+WELCOME = {'title': 'Alerts are on', 'body': 'This phone now gets an alert when a gap reaches 2.5 deviations and holds: the call, the price, and what it is worth at the totals around it.', 'url': '#/board', 'tag': 'welcome'}
 
 def process(msgs, state, book, priv, codes, push, publish, now=None, grants=None, publish_grants=None, announce=None):
     """

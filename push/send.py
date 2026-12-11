@@ -33,11 +33,14 @@ def payload_of(row):
     """A ledger row as an alert: the call and price in the title; where the game stands and how far the price can slip in the body."""
     quoted = row.get('price') is not None and row.get('priced') != 'assumed'
     cap = cap_odds(row['chance'] - MARGIN) if row.get('chance') is not None else None
-    bits = ['%s%s.' % (clock_of(row.get('t')), (', ' + str(row['score']).replace('-', '–')) if row.get('score') else ''),
-            'Fair %.1f, %.1f deviations from the sportsbook.' % (row['fair'], abs(row['dev']))]
+    bits = ['%s%s.' % (clock_of(row.get('t')), (', ' + str(row['score']).replace('-', '–')) if row.get('score') else '')]
+    worth = [(line, cents) for line, cents in (row.get('worth') or []) if 1 <= cents <= 99]
+    # the price ladder comes first, where a locked screen still shows it: what the over is worth in cents at this total
+    # and the ones around it, for a market priced that way
+    if worth: bits.append('Worth up to %s, before fees.' % ', '.join('%d¢ at %s' % (cents, line) for line, cents in worth))
+    bits.append('Fair %.1f, %.1f deviations from the sportsbook.' % (row['fair'], abs(row['dev'])))
     if cap and quoted: bits.append('At %s the rule passes to %s.' % (row['line'], cap))
-    strong = row['side'] == 'Over' and row.get('mkt', 'total') == 'total' and row.get('dev') is not None and abs(row['dev']) >= STRONG_DEV
-    return {'title': '%s %s%s: %s' % ('Strong over' if strong else row['side'], row['line'], ' at ' + odds(row['price']) if quoted else '', row['matchup']),
+    return {'title': '%s %s%s: %s' % (row['side'], row['line'], ' at ' + odds(row['price']) if quoted else '', row['matchup']),
             'body': ' '.join(bits), 'url': '#/game/%s/%s/total' % (row['date'], row['game']), 'tag': '%s|%s' % (row['date'], row['id'])}
 
 def valid(sub):
@@ -93,17 +96,19 @@ def send_all(payload, key_dir, subs=None):
     if not os.path.exists(os.path.join(key_dir, KEY_FILE)): print('no alert key: nothing sent', flush=True); return tally
     for s in (subscribers() if subs is None else subs): tally[send_one(s, payload, key_dir)] += 1
     return tally
-# Which signals interrupt someone. 'overs': every over, and never an under: unders were dropped on December 5, 2026.
-# 'strong-overs': only an over logged STRONG_DEV deviations out or more. 'all': every signal, as it was until that day,
+# Which signals interrupt someone. 'tier': only the alert tier's rows (recorder/record.py alert_rows: the rule's test at
+# 2.5 deviations), from December 11, 2026. 'overs': every over the rule logs, and never an under: unders were dropped on
+# December 5, 2026. 'strong-overs': only an over logged STRONG_DEV deviations out or more. 'all': every signal, as it was until that day,
 # when a 95-game slate sent 24 alerts and went 6-15 (unders 0-5). Over every recorded slate to that date strong overs
 # were 27-11, about two a slate, against 28-22 for the other overs and 17-20 for unders.
-ALERT_ON = 'overs'
+ALERT_ON = 'tier'
 def wanted(row, policy=None):
     """Whether a logged signal is pushed to phones under the alert policy."""
     policy = policy or ALERT_ON
     if row.get('mkt', 'total') != 'total' or row.get('fault'): return False
     if policy == 'all': return True
     if row.get('side') != 'Over': return False
+    if policy == 'tier': return bool(row.get('tier'))
     return policy == 'overs' or (row.get('dev') is not None and abs(row['dev']) >= STRONG_DEV)
 
 def send_signals(rows, key_dir):

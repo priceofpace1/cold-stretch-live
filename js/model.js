@@ -377,5 +377,14 @@ export function createModel(json) {
     return line;
   }
 
-  return { coef, cdf, fair, judge, track, signalsFor, goodTo, yardstick: baseYard, share: (t) => (t <= 0 ? 0 : t >= 40 ? 1 : coef(t).share) };
+  /**
+   * What the over on a market is worth at `line`, in cents: the model's chance there less the rule's margin, rounded down.
+   * A contract at that total can cost this much and still pass the rule's price test, before any fee. null without a fair value.
+   */
+  function worth(m, line) {
+    if (!m || m.fair == null || !m.sd || line == null) return null;
+    return Math.floor(100 * (1 - cdf((line - m.fair) / m.sd) - RULES.margin) + 1e-9);
+  }
+
+  return { coef, cdf, fair, judge, track, signalsFor, goodTo, worth, yardstick: baseYard, share: (t) => (t <= 0 ? 0 : t >= 40 ? 1 : coef(t).share) };
 }

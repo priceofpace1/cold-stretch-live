@@ -370,11 +370,39 @@ class Recording(unittest.TestCase):
         else: sys.modules.pop('send', None)
         import importlib; sys.path.insert(0, os.path.join(ROOT, 'push')); snd = importlib.import_module('send'); real_all = snd.send_all
         snd.send_all = lambda payload, key: {'sent': 1, 'gone': 0, 'failed': 0}
-        quiet = [dict(sig[0], id='q|total|Under', side='Under', dev=-2.9)]; loud = dict(sig[0], id='s|total|Over', side='Over', dev=2.8)
+        quiet = [dict(sig[0], id='q|total|Under', side='Under', dev=-2.9, tier=True), dict(sig[0], id='r|total|Over', side='Over', dev=2.2)]; loud = dict(sig[0], id='s|total|Over', side='Over', dev=2.8, tier=True)
         try: record.alert(quiet + [loud], key_dir='K', wait=True, out=self.dir.name)
         finally: snd.send_all = real_all
-        self.assertEqual([x['id'] for x in json.load(open(os.path.join(self.dir.name, 'alerts.json')))][2:], ['s|total|Over'], 'the over alone was sent and logged')
+        self.assertEqual([x['id'] for x in json.load(open(os.path.join(self.dir.name, 'alerts.json')))][2:], ['s|total|Over'], 'the alert tier alone was sent and logged: not an under, not a signal below it')
         self.assertGreaterEqual(log[0]['sent_at'], 1)
+
+    def test_the_alert_tier_is_the_rule_at_a_higher_bar_with_its_own_file_and_test(self):
+        date = record.ALERT_SINCE
+        mild = self.game([3.0] * 14, every=30); mild.update(id='g2', date=date); wide = self.game([5.0] * 14, every=30, final=[90, 90]); wide.update(id='g3', date=date)
+        day = self.store.day(date); day['g2'] = dict(mild, r=mild['r'][:2]); day['g3'] = dict(wide, r=wide['r'][:2]); self.store.save()
+        yard = self.store.yards[date]
+        rule = [s['id'] for g in (mild, wide) for s in record.signals_for(g, yard)]; tier = [s for g in (mild, wide) for s in record.alert_rows(g, yard)]
+        self.assertEqual((rule, [s['id'] for s in tier]), (['g2|total|Over', 'g3|total|Over'], ['g3|total|Over']), 'both are signals under the rule; only the wider gap is an alert')
+        row = tier[0]; lines = [w[0] for w in row['worth']]; cents = [w[1] for w in row['worth']]
+        self.assertEqual(lines, [row['line'] + d for d in record.ALERT_RUNGS]); self.assertEqual(cents, sorted(cents, reverse=True), 'a higher total is worth less')
+        self.assertLessEqual(abs(cents[1] - (row['chance'] - 100 * record.MARGIN)), 1, 'at its own line: the chance less the margin')
+        self.assertEqual(self.store.fresh_alerts(date, now=30), [], 'the first look takes stock')
+        day['g2'] = mild; day['g3'] = wide
+        new = self.store.fresh_alerts(date, now=wide['r'][-1][0] + 5)
+        self.assertEqual([s['id'] for s in new], ['g3|total|Over']); self.assertTrue(new[0]['tier'])
+        self.assertEqual(self.store.fresh_alerts(date, now=wide['r'][-1][0] + 35), [], 'told once')
+        self.assertEqual(self.store.fresh_alerts('20261210', now=30), [], 'nothing before the tier began')
+        self.store.save(); t = json.load(open(os.path.join(self.dir.name, 'tier.json')))
+        self.assertEqual([s['id'] for s in t['rows']], ['g3|total|Over']); self.assertEqual((t['test']['graded'], t['test']['of'], t['test']['paused']), (1, record.ALERT_TEST, False))
+        self.assertNotIn('worth', json.dumps(json.load(open(os.path.join(self.dir.name, 'ledger.json')))), 'the ledger is not touched by the tier')
+        lost = [dict(row, date=date, ts=i, result='Lost', price=-110) for i in range(record.ALERT_TEST)]
+        self.assertTrue(record.alert_test(lost)['paused'], 'thirty graded and under break-even: alerts stop')
+        self.assertFalse(record.alert_test(lost[:-1])['paused'], 'not before the thirtieth')
+        won = [dict(x, result='Won', ts=x['ts'] - 100) for x in lost]; self.assertFalse(record.alert_test(lost + won)['paused'], 'judged on the first thirty to fire, and on those alone')
+        json.dump(dict(test=record.alert_test(lost), rows=lost), open(os.path.join(self.dir.name, 'tier.json'), 'w'))
+        fresh = record.Store(self.dir.name); fresh.day(date); fresh.days[date]['g9'] = dict(wide, id='g9', r=wide['r'][:2]); fresh.yards[date] = yard
+        fresh.fresh_alerts(date, now=30); fresh.days[date]['g9'] = dict(wide, id='g9')
+        self.assertEqual(fresh.fresh_alerts(date, now=wide['r'][-1][0] + 5), [], 'paused: found, and not sent')
 
     def test_announcing_never_raises(self):
         self.assertEqual(record.ANNOUNCE, [], 'no address is told until the alert service exists')

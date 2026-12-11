@@ -27,6 +27,13 @@ BUY_DEV, MARGIN, A0, T0, T1, BLOW_LEAD, BLOW_SPREAD = 2.0, 0.05, 2, 4, 34, 15, 2
 # since), so two-thirds is corrected. It applies only where signals are switched off, so it changes no signal.
 COAST = 2.0
 STRONG_DEV = 2.5   # an over logged this many deviations out or more is marked Strong on the site: a label, tracked below
+# The alert tier, from December 11, 2026. The record goes on logging the rule as it is (BUY_DEV). A phone is alerted only
+# when the same test is met at ALERT_DEV: the gap that far out, held as long, at a price the chance clears. Replayed on
+# the 24 slates to December 10 that was 32-13 at about two a slate, against 63-47 at four and a half for the rule, and
+# 5-5 in December where the rule was 14-24. It was chosen after seeing those results, so it is on test: the first
+# ALERT_TEST graded alerts are counted at the prices quoted, and if they finish under break-even, alerts stop.
+ALERT_DEV, ALERT_SINCE, ALERT_TEST = 2.5, '20261211', 30
+ALERT_RUNGS = (-1, 0, 1, 2)   # the totals an alert prices, in points from the line it fired at
 WINDOW, CARRY = 180, 60   # seconds averaged; how old the reading before the window may be and still be carried into the average
 # An average exists only when the window itself holds this many readings and they reach back over all but 30 seconds of
 # it. One fresh reading and a stale one carried forward are not a three-minute average: a page that had just opened used
@@ -302,9 +309,30 @@ def later_of(g, s, rows=None):
         out[str(wait)] = [r['ts'] - s['ts'], line, price, bool(price is not None and p >= break_even(price) + MARGIN)]
     return out
 
+def alert_rows(g, yard):
+    """The alert tier's signals for a game: the rule's own test at ALERT_DEV, overs on the game total. Each carries `worth`:
+    for the line it fired at and the totals around it, the most the over is worth in cents, which is the model's chance
+    on that reading less the rule's margin, rounded down. It is what a contract at that total can cost and still pass the
+    rule's price test, before any fee. These rows are kept in tier.json and are no part of the ledger."""
+    out = []
+    for s in signals_for(g, yard, k=ALERT_DEV):
+        if s['mkt'] != 'total' or s['side'] != 'Over': continue
+        a, h = (int(x) for x in s['score'].split('-')); f = fair(g['pre'][0], g['pre'][1], s['t'], a, h); fv = f['fa'] + f['fh']
+        worth = [[s['line'] + d, int(100 * (1 - cdf(-(fv - (s['line'] + d)) / f['sd_total']) - MARGIN))] for d in ALERT_RUNGS]
+        out.append(dict(s, tier=True, worth=worth))
+    return out
+
+def alert_test(rows):
+    """Where the alert tier's test stands: the first ALERT_TEST graded alerts in the order they fired, at the prices
+    quoted. `paused` is True once those are in and under break-even; from then no alert is sent."""
+    graded = [s for s in sorted(rows, key=lambda s: (s['date'], s['ts'])) if s['result'] in ('Won', 'Lost')][:ALERT_TEST]
+    net = round(sum(units(s['price']) if s['result'] == 'Won' else -1 for s in graded), 2)
+    return dict(since=ALERT_SINCE, deviations=ALERT_DEV, of=ALERT_TEST, graded=len(graded), won=sum(s['result'] == 'Won' for s in graded),
+                lost=sum(s['result'] == 'Lost' for s in graded), units=net, paused=len(graded) >= ALERT_TEST and net < 0)
+
 class Store:
     def __init__(self, out):
-        self.out = out; os.makedirs(os.path.join(out, 'tracks'), exist_ok=True); self.days = {}; self.yards = {}; self.told = None
+        self.out = out; os.makedirs(os.path.join(out, 'tracks'), exist_ok=True); self.days = {}; self.yards = {}; self.told = None; self.alerted = None
     def path(self, date): return os.path.join(self.out, 'tracks', date + '.json')
     def day(self, date):
         if date not in self.days:
@@ -326,6 +354,20 @@ class Store:
         new = [s for s in found if (date, s['id']) not in self.told and now - s['ts'] <= 180]
         self.told |= ids
         return new
+    def fresh_alerts(self, date, now=None):
+        """The alert tier's signals on `date` that this run has not seen before: fresh_signals, for alert_rows. Nothing is
+        returned once the tier's test has paused it."""
+        games = self.days.get(date) or {}; yard = self.yards.get(date); now = time.time() if now is None else now
+        if not yard or date < ALERT_SINCE: return []
+        found = [s for g in games.values() if g.get('r') and g.get('pre') and now - g['r'][-1][0] <= 300 for s in alert_rows(g, yard)]
+        ids = {(date, s['id']) for s in found}
+        if self.alerted is None: self.alerted = ids; return []
+        new = [s for s in found if (date, s['id']) not in self.alerted and now - s['ts'] <= 180]
+        self.alerted |= ids
+        return [] if self.tier_status().get('paused') else new
+    def tier_status(self):
+        try: return json.load(open(os.path.join(self.out, 'tier.json')))['test']
+        except Exception: return {}
     def add_box(self, date, ev_id, box):
         """A box reading for a game already on the day: [time, minute, then for away and for home: field-goal attempts,
         free-throw attempts, offensive rebounds, turnovers, fouls]. Kept beside the readings, one a minute, and read by
@@ -352,6 +394,9 @@ class Store:
         except Exception: index = {}
         try: ladder = json.load(open(ladder_path))
         except Exception: ladder = []
+        tier_path = os.path.join(self.out, 'tier.json')
+        try: tier = json.load(open(tier_path))['rows']
+        except Exception: tier = []
         for date, games in self.days.items():
             gl = sorted(games.values(), key=lambda g: g['id'])
             if (self.yards.get(date) or {}).get('unit') != 'points': self.yards[date] = yardstick(self.out, date)   # fixed the first time a slate is saved
@@ -373,6 +418,7 @@ class Store:
                     if at is not None and at['stalled']: s['fault'] = 'stalled'
                     else: s.pop('fault', None)
             ledger = [s for s in ledger if s['date'] != date] + fresh
+            if date >= ALERT_SINCE: tier = [s for s in tier if s['date'] != date] + [s for g in gl if g.get('pre') for s in alert_rows(g, yard)]   # the alert tier's own rows, beside the ledger
             ladder = [r for r in ladder if r['date'] != date]
             runs = [(rule, [s for g in gl for s in signals_for(g, yard, k, window, arm, rule == SHADOW[0], hold=HOLD if rule in ('signal', SHADOW[0]) else 0)]) for rule, k, window, arm in VARIANTS + (SHADOW,)]   # the comparison rules fire at once, as they always have
             runs += [(rule, [s for g in gl for s in signals_for(g, yard, **extra) if keep is None or keep(s)]) for rule, extra, keep in IDEAS]
@@ -390,6 +436,7 @@ class Store:
         json.dump(sorted(ladder, key=lambda r: r['date']), open(ladder_path, 'w'), separators=(',', ':'))
         json.dump(sorted(ledger, key=lambda s: (s['date'], s['ts'])), open(ledger_path, 'w'), separators=(',', ':'))
         json.dump(sorted(index.values(), key=lambda d: d['date']), open(index_path, 'w'), separators=(',', ':'))
+        tier.sort(key=lambda s: (s['date'], s['ts'])); json.dump(dict(test=alert_test(tier), rows=tier), open(tier_path, 'w'), separators=(',', ':'))
 
 def migrate(out):
     """If the stored results were made under other rules, go through every stored slate again. Readings are never
@@ -568,10 +615,10 @@ def main():
         except Exception as e:
             print('poll error', str(e)[:120], flush=True); n_in = 1
         try:   # a new signal is saved and published now, not at the next turn of the five-minute clock
-            new = store.fresh_signals(slate_date())
-            if new:
-                print('NEW_SIGNAL', ' '.join(x['id'] for x in new), flush=True)
-                alert(new, out=a.out)   # the phones first, then the public record
+            new = store.fresh_signals(slate_date()); tier = store.fresh_alerts(slate_date())
+            if new or tier:
+                print('NEW_SIGNAL', ' '.join(x['id'] for x in new), '| ALERT', ' '.join(x['id'] for x in tier), flush=True)
+                if tier: alert(tier, out=a.out)   # the phones first, then the public record. Only the alert tier is sent
                 store.save(); last_save = t0
                 if a.push: push(a.out); last_push = t0
                 announce()
