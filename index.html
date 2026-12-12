@@ -10,7 +10,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="The Price of Pace">
 <meta property="og:title" content="The Price of Pace">
-<meta property="og:description" content="The sportsbook's live total set against a fair number for every college basketball game. Each call is logged before the result and graded on the record.">
+<meta property="og:description" content="Compare college basketball live totals with our model. Inspect the original odds, model estimate and result for each graded over.">
 <meta property="og:url" content="https://priceofpace.com/">
 <meta property="og:image" content="https://priceofpace.com/og-mark.png">
 <meta property="og:image:width" content="1200">
@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=52">
+<link rel="stylesheet" href="css/app.css?v=53">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -32,30 +32,86 @@
 <body>
 <section class="gate" id="gate" aria-labelledby="gate-h" hidden>
   <div class="gate-in">
-    <p class="wordmark">The Price of Pace</p>
-    <h1 class="gate-head" id="gate-h">Live college basketball totals, measured against a fair number.</h1>
-    <p class="gate-deck">The Price of Pace is in private preview. It follows every game against the sportsbook’s live total, logs each over it calls before the result is known, and grades them on the record.</p>
-    <dl class="gate-figs" id="gate-figs" hidden>
-      <div><dd id="gate-n">–</dd><dt>Signals graded since <span id="gate-since">Nov 19</span></dt></div>
-      <div><dd id="gate-rec">–</dd><dt>Won–lost</dt></div>
-      <div><dd id="gate-units">–</dd><dt>Net units, prices quoted</dt></div>
-    </dl>
-    <div class="gate-recent" id="gate-recent" hidden>
-      <p class="gate-k">The last five signals, as they were logged</p>
-      <ul id="gate-recent-rows"></ul>
+    <div class="gate-mast">
+      <p class="wordmark">The Price of Pace</p>
+      <span class="gate-k">Private preview</span>
     </div>
-    <form class="gate-form" id="gate-ask" novalidate hidden>
-      <label for="gate-email">Ask for access</label>
-      <div class="gate-row"><input type="email" id="gate-email" autocomplete="email" inputmode="email" placeholder="you@example.com" required><button type="submit" class="key is-primary">Request access</button></div>
-      <input type="text" id="gate-hp" name="company" tabindex="-1" autocomplete="off" aria-hidden="true" class="gate-hp">
-    </form>
-    <p class="gate-note" id="gate-ask-say" aria-live="polite"></p>
-    <div class="gate-wait" id="gate-wait" aria-live="polite" hidden><b id="gate-wait-head">Request sent.</b><span id="gate-wait-say"></span><br><button type="button" id="gate-again">Ask again with a different address</button></div>
-    <form class="gate-form" id="gate-code-form" novalidate>
-      <label for="gate-code">Have a code?</label>
-      <div class="gate-row"><input type="text" id="gate-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PACE-0000-0000-0000"><button type="submit" class="key">Enter</button></div>
-    </form>
-    <p class="gate-note" id="gate-code-say" aria-live="polite"></p>
+    <div class="gate-intro">
+      <div>
+        <h1 class="gate-head" id="gate-h">What should the live total be?</h1>
+        <p class="gate-deck">We project the combined score of each college basketball game and compare it with the live market. We log qualifying overs at the quoted price and grade them after the game.</p>
+      </div>
+      <div class="gate-access">
+        <form class="gate-form" id="gate-ask" novalidate hidden>
+          <label for="gate-email">Email address</label>
+          <div class="gate-row"><input type="email" id="gate-email" aria-describedby="gate-help gate-ask-say" autocomplete="email" inputmode="email" placeholder="you@example.com" required><button type="submit" class="key is-primary">Request access</button></div>
+          <input type="text" id="gate-hp" name="company" tabindex="-1" autocomplete="off" aria-hidden="true" class="gate-hp">
+          <p class="gate-note" id="gate-help">We review requests by hand. You can close this tab and return in the same browser to check for approval.</p>
+        </form>
+        <p class="gate-note" id="gate-ask-say" aria-live="polite"></p>
+        <div class="gate-wait" id="gate-wait" aria-live="polite" hidden><b id="gate-wait-head">Request sent.</b><span id="gate-wait-say"></span><br><button type="button" id="gate-again">Use a different address</button></div>
+        <details id="gate-invite">
+          <summary>Enter an invitation code</summary>
+          <form class="gate-form" id="gate-code-form" novalidate>
+            <label for="gate-code">Invitation code</label>
+            <div class="gate-row"><input type="text" id="gate-code" aria-describedby="gate-code-say" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PACE-0000-0000-0000" required><button type="submit" class="key">Enter</button></div>
+          </form>
+          <p class="gate-note" id="gate-code-say" aria-live="polite"></p>
+        </details>
+      </div>
+    </div>
+    <p class="gate-note" role="alert" id="gate-boot"></p>
+    <section class="gate-record" aria-labelledby="gate-record-title">
+      <div class="gate-bar">
+        <h2 id="gate-record-title">The record</h2>
+        <button type="button" id="gate-method-link">How we grade <span aria-hidden="true">↓</span></button>
+      </div>
+      <div class="gate-bar gate-meta">
+        <span>Game totals · Overs only · <span id="gate-scope"></span></span>
+        <label id="gate-filter">Rule period <select id="gate-period" disabled><option value="">All periods</option></select></label>
+      </div>
+      <dl class="gate-figs" id="gate-figs" aria-busy="true">
+        <div><dt>Wins–losses</dt><dd id="gate-rec">–</dd></div>
+        <div><dt>Win rate</dt><dd id="gate-rate">–</dd></div>
+        <div><dt>Net units</dt><dd id="gate-units">–</dd></div>
+        <div><dt>Graded</dt><dd id="gate-n">–</dd></div>
+      </dl>
+      <div class="gate-bar gate-state">
+        <p id="gate-status" role="status">Loading the record…</p>
+        <button type="button" id="gate-retry" hidden>Try again</button>
+      </div>
+      <div id="gate-history" hidden>
+        <div class="gate-exhibit">
+          <div>
+            <h3>Cumulative net units</h3>
+            <div id="gate-plot" class="chart"></div>
+            <p class="gate-note">One unit risked per decision. Solid vertical lines mark rule changes. Select a point to inspect a signal.</p>
+          </div>
+          <div class="gate-sample">
+            <div class="gate-bar">
+              <span class="gate-k" id="gate-position"></span>
+              <div class="gate-pager">
+                <button type="button" class="key" id="gate-prev" aria-label="Previous signal">←</button>
+                <button type="button" class="key" id="gate-next" aria-label="Next signal">→</button>
+              </div>
+            </div>
+            <div id="gate-pick" aria-live="polite" aria-atomic="true"></div>
+          </div>
+        </div>
+        <div class="gate-bar gate-list-head">
+          <h3 id="gate-list-title">Recent signals</h3>
+          <button type="button" id="gate-more" aria-expanded="false" aria-controls="gate-recent-rows" hidden></button>
+        </div>
+        <div id="gate-recent-rows" aria-labelledby="gate-list-title" role="group"></div>
+      </div>
+    </section>
+    <details id="gate-method">
+      <summary>Method and grading</summary>
+      <p>The model estimates the combined final score from the game so far. The current rule requires the model’s probability to clear the quoted price’s break-even probability by at least five percentage points.</p>
+      <p>For an over, the final total must exceed the logged line. Each win earns the payout at the recorded odds and each loss costs one unit. A tie returns the stake.</p>
+      <p>Win rate and return use wins and losses only. Pending results, pushes, stalled-feed exclusions and team totals do not count. This history includes only overs, even for periods when the model also called unders. The rules changed during the sample.</p>
+      <div id="gate-rules"></div>
+    </details>
     <p class="gate-foot">For information only. Not betting advice. 21 and over.</p>
   </div>
 </section>
@@ -508,7 +564,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=52"></script>
+<script type="module" src="js/app.js?v=53"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {
@@ -516,7 +572,7 @@
     var g = document.getElementById('gate');
     if (document.documentElement.className.indexOf('gated') >= 0) {
       // The door never drew itself: say so on it, rather than leave a blank page.
-      if (g && g.hidden) { g.hidden = false; document.getElementById('gate-code-say').textContent = 'The page did not finish loading. Reload to try again.'; }
+      if (g && g.hidden) { g.hidden = false; document.getElementById('gate-boot').textContent = 'The page did not finish loading. Reload to try again.'; }
       return;
     }
     var p = document.getElementById('pulse');
