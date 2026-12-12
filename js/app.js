@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=52';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=52';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=52';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=52';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=52';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=52';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=52';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=52';
-import { cardModel, drawCard } from './card.js?v=52';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=53';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=53';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=53';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=53';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=53';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=53';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=53';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=53';
+import { cardModel, drawCard } from './card.js?v=53';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -1871,10 +1871,10 @@ for (const b of document.querySelectorAll('#mode button')) b.addEventListener('c
 $('#cb-alerts').addEventListener('click', toggleAlerts);
 window.addEventListener('hashchange', applyRoute);
 let resizeTimer = 0;
-window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (S.view === 'game') renderGame(); if (S.view === 'board') renderBoard(); if (S.view === 'record') renderRecord(); }, 120); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) store.save(); else refresh(); });
+window.addEventListener('resize', () => { if (!window.cslBooted) return; clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (S.view === 'game') renderGame(); if (S.view === 'board') renderBoard(); if (S.view === 'record') renderRecord(); }, 120); });
+document.addEventListener('visibilitychange', () => { if (!window.cslBooted) return; if (document.hidden) store.save(); else refresh(); });
 document.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (!window.cslBooted || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
   if (S.view === 'board') {
     const rows = boardRows();
     if (e.key === 'j' || e.key === 'ArrowDown') { S.cursor = Math.min(rows.length - 1, S.cursor + 1); renderBoard(); e.preventDefault(); }
@@ -1899,8 +1899,142 @@ const pendingAsk = () => { try { const v = (STORE && STORE.getItem('csl.asked'))
 /** Whether a code that is not on the site's own list has been approved. `list` says whether to read the lasting list too. */
 const grantedHere = (code, list = true, wait = 6000) => findGrant({ code, key: PUSH.key, pipe: PIPE, store: STORE, revoked: SITE.access.revoked, wait,
   listUrl: list && SITE.access.grants ? `${SITE.access.grants}?_=${Math.floor(Date.now() / 60000)}` : '' });
+// The public record uses the same scope and payouts as the board. Only settled
+// decisions enter this view. Never expose a current signal in a chart or row.
+function gateRecord() {
+  const period = $('#gate-period'), method = $('#gate-method'), plot = $('#gate-plot');
+  const status = $('#gate-status'), retry = $('#gate-retry'), more = $('#gate-more');
+  const prev = $('#gate-prev'), next = $('#gate-next'), list = $('#gate-recent-rows');
+  const dateText = d => monthDay(d) + ', ' + d.slice(0, 4);
+  const price = p => p == null ? '–' : (p > 0 ? '+' : '−') + Math.abs(Math.round(p));
+  const quote = r => r.side + ' ' + f1(r.line) + ' at ' + price(r.price);
+  const time = ts => new Date(ts * 1000).toLocaleString('en-US', {
+    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
+  });
+  let all = [], rows = [], steps = [], selected = -1, expanded = false, width = 0;
+  $('#gate-scope').textContent = 'Since ' + dateText(RULES.liveSince);
+  $('#gate-method-link').onclick = () => {
+    method.open = true;
+    method.querySelector('summary').focus();
+    method.scrollIntoView({ block: 'start' });
+  };
+  for (const [i, rule] of RULE_HISTORY.entries()) {
+    const end = RULE_HISTORY[i + 1];
+    const range = monthDay(rule.since) + (end ? ' – ' + monthDay(shiftDay(end.since, -1)) : ' onward');
+    period.add(new Option(range, rule.version));
+    const p = h('p');
+    p.append(h('strong', '', dateText(rule.since) + ' · ' + rule.version), h('br'), RULE_BRIEF[rule.version] || rule.change);
+    $('#gate-rules').append(p);
+  }
+  function breakdown(r) {
+    const dl = h('dl', 'gate-info');
+    const pair = (label, value) => {
+      const div = h('div');
+      div.append(h('dt', '', label), h('dd', '', value));
+      dl.append(div);
+    };
+    pair('Market at signal', quote(r));
+    if (r.fair != null) pair('Model total', f1(r.fair) + ' (' + signed(r.fair - r.line) + ' pts)');
+    if (r.chance != null && r.price) {
+      const be = r.price > 0 ? 100 / (100 + r.price) : -r.price / (100 - r.price);
+      pair('Model / break-even', r.chance + '% / ' + pct1(be));
+    }
+    pair('Final total', r.final + ' · ' + r.result + ' (' + signed(payOf(r)) + 'u)');
+    pair('Rule version', r.rule || '–');
+    return dl;
+  }
+  function inspect(i) {
+    if (i === selected || !rows[i]) return;
+    selected = i;
+    const r = rows[i];
+    const active = document.activeElement;
+    prev.disabled = i === 0;
+    next.disabled = i === rows.length - 1;
+    if (active === prev && prev.disabled && !next.disabled) next.focus({ preventScroll: true });
+    if (active === next && next.disabled && !prev.disabled) prev.focus({ preventScroll: true });
+    $('#gate-position').textContent = 'Signal ' + (i + 1) + ' of ' + rows.length;
+    $('#gate-pick').replaceChildren(h('h3', '', r.matchup),
+      h('p', 'gate-note', time(r.ts) + ' · ' + clockLabel(r.t) + (r.score ? ' · ' + r.score : '')),
+      breakdown(r), h('p', 'gate-note', 'Running balance ' + signed(steps[i].all) + ' units'));
+  }
+  function chart() {
+    if (!plot.clientWidth || !steps.length || width === plot.clientWidth) return;
+    width = plot.clientWidth;
+    recordChart(plot, steps, { dayLabel: monthDay, marks: ruleMarks(steps),
+      onPick: (step, n) => { if (step) inspect(n - 1); } });
+  }
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(chart) : null;
+  if (observer) observer.observe(plot);
+  function showRows() {
+    more.hidden = rows.length <= 5;
+    more.textContent = expanded ? 'Show latest five' : 'View all ' + rows.length;
+    more.setAttribute('aria-expanded', String(expanded));
+    $('#gate-list-title').textContent = expanded ? 'All graded signals' : 'Recent signals';
+    const latest = rows.slice(expanded ? 0 : -5).reverse();
+    list.replaceChildren(...latest.map(r => {
+      const item = h('details'), summary = h('summary');
+      summary.append(h('span', 'gr-date', monthDay(r.date)), h('span', 'gr-game', r.matchup),
+        h('span', 'gr-call', quote(r)), h('span', 'gr-final', 'Final ' + r.final), h('span', 'gr-result', r.result));
+      item.append(summary, h('p', 'gate-note', 'Logged ' + time(r.ts) + ' · ' + clockLabel(r.t) + (r.score ? ' · ' + r.score : '')), breakdown(r));
+      return item;
+    }));
+  }
+  function update() {
+    const rule = RULE_HISTORY.find(r => r.version === period.value);
+    $('#gate-scope').textContent = rule ? 'Rule ' + rule.version : 'Since ' + dateText(RULES.liveSince);
+    rows = period.value ? all.filter(r => r.rule === period.value) : all;
+    const x = statsOf(rows);
+    $('#gate-rec').textContent = x.won + '–' + x.lost;
+    $('#gate-rate').textContent = x.n ? pct1(x.win) : '–';
+    $('#gate-units').textContent = signed(x.units);
+    $('#gate-n').textContent = String(x.n);
+    $('#gate-history').hidden = !x.n;
+    if (!x.n) { status.textContent = 'No wins or losses recorded for this period.'; return; }
+    status.textContent = 'Return ' + signed(100 * x.ret) + '% · Break-even ' + pct1(x.be) +
+      ' · Latest graded call logged ' + time(rows.at(-1).ts);
+    steps = recordSteps(rows);
+    expanded = false; selected = -1; width = 0;
+    inspect(rows.length - 1);
+    showRows();
+    chart();
+  }
+  async function load() {
+    retry.disabled = true;
+    status.textContent = 'Loading the record…';
+    $('#gate-figs').setAttribute('aria-busy', 'true');
+    try {
+      const data = await getJSON(DATA + 'ledger.json', { retries: 0 });
+      if ($('#gate').hidden) return;
+      if (!Array.isArray(data)) throw new Error('Invalid record');
+      S.ledger = oversOnly(data);
+      all = counted().filter(r => r.result === 'Won' || r.result === 'Lost').sort((a, b) => a.ts - b.ts);
+      if (all.length < UNITS_FROM) {
+        status.textContent = 'The record will appear after ' + UNITS_FROM + ' graded signals.';
+        retry.hidden = true;
+        return;
+      }
+      period.disabled = false;
+      retry.hidden = true;
+      update();
+    } catch {
+      status.textContent = 'The record could not load. You can still request access.';
+      retry.hidden = false;
+    } finally {
+      retry.disabled = false;
+      $('#gate-figs').setAttribute('aria-busy', 'false');
+    }
+  }
+  prev.onclick = () => inspect(selected - 1);
+  next.onclick = () => inspect(selected + 1);
+  more.onclick = () => { expanded = !expanded; showRows(); };
+  period.onchange = update;
+  retry.onclick = load;
+  load();
+  return () => observer?.disconnect();
+}
+
 /**
- * Shows the door and waits to be let through. It draws three figures from the public record so a newcomer can see
+ * Shows the door and waits to be let through. It draws the graded record so a newcomer can see
  * what is behind it, and takes an email address as a request for access: the device makes itself a code, sends the
  * address and the code's hash, sealed, to the owner (see js/access.js), and then watches for the owner's approval,
  * at which the door opens by itself. A code typed in the box opens it too.
@@ -1913,35 +2047,35 @@ function showGate(door) {
   const draw = (form) => {
     const p = pendingAsk(), waiting = !!p && !form;
     ask.hidden = !can || waiting; waitBox.hidden = !waiting;
-    say.textContent = !can ? 'Access is by invitation for now. If someone sent you here, ask them for a code.' : waiting ? '' : 'Requests are reviewed by hand. Once you are approved, this page opens by itself.';
+    say.textContent = !can ? 'Access is by invitation for now. If someone sent you here, ask them for a code.' : '';
     if (waiting) {
       const old = Date.now() - p.at > 6 * 3600000;
       $('#gate-wait-head').textContent = old ? `Request sent ${new Date(p.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.` : 'Request sent.';
-      $('#gate-wait-say').textContent = 'This page opens by itself as soon as you are approved. Leave it open, or come back later on this device.';
+      $('#gate-wait-say').textContent = 'We’ll open the board when you’re approved. You can close this tab and return in the same browser.';
     }
   };
   gate.hidden = false; draw(false);
   $('#gate-code-say').textContent = door.linked ? 'The code in that link is not on the list.' : isInstalled() ? 'First time in the app? Enter your code once more here. The app keeps its own memory.' : '';
-  getJSON(`${DATA}ledger.json`, { retries: 0 }).then((rows) => {
-    S.ledger = oversOnly(rows); const x = statsOf(counted());
-    if (x.n < 10) return;
-    $('#gate-n').textContent = String(x.n); $('#gate-rec').textContent = `${x.won}–${x.lost}`; $('#gate-units').textContent = signed(x.units); $('#gate-since').textContent = monthDay(RULES.liveSince);
-    $('#gate-figs').hidden = false;
-    // What a reader is asking for, shown as it was logged: the newest settled signals, wins and losses alike.
-    const last = counted().filter((r) => r.result === 'Won' || r.result === 'Lost').sort((a, b) => b.ts - a.ts).slice(0, 5);
-    $('#gate-recent-rows').replaceChildren(...last.map((r) => {
-      const li = h('li');
-      li.append(h('span', `gr-res ${r.result === 'Won' ? 'won' : 'lost'}`, r.result), h('span', 'gr-call', `${r.side} ${f1(r.line)} at ${r.price > 0 ? '+' : '−'}${Math.abs(Math.round(r.price))}`), h('span', 'gr-game', `${r.matchup}, ${clockLabel(r.t)}`), h('span', 'gr-final', `final ${r.final}`));
-      return li;
-    }));
-    $('#gate-recent').hidden = last.length < 3;
-  }).catch(() => {});
+  $('#gate-invite').open = !can || !!door.linked || isInstalled();
+  const stopRecord = gateRecord();
+  for (const [input, message] of [[$('#gate-email'), say], [$('#gate-code'), $('#gate-code-say')]]) {
+    input.addEventListener('input', () => {
+      if (!input.hasAttribute('aria-invalid')) return;
+      input.removeAttribute('aria-invalid');
+      message.textContent = '';
+    });
+  }
   $('#gate-again').addEventListener('click', () => { draw(true); $('#gate-email').focus(); });
   ask.addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = $('#gate-email').value.trim(), btn = ask.querySelector('button');
     if ($('#gate-hp').value) { say.textContent = 'Request sent.'; return; } // a field no person fills in
-    if (!validEmail(email)) { say.textContent = 'That does not look like an email address.'; $('#gate-email').focus(); return; }
+    if (!validEmail(email)) {
+      $('#gate-email').setAttribute('aria-invalid', 'true');
+      say.textContent = email ? 'Enter a valid email address, such as you@example.com.' : 'Enter your email address to continue.';
+      $('#gate-email').focus();
+      return;
+    }
     btn.disabled = true; say.textContent = 'Sending.';
     // The code is made here and never leaves this device; only its hash goes with the request.
     const code = (pendingAsk() || {}).code || normalize(newCode()); let h = ''; try { h = await hashCode(code); } catch { h = ''; }
@@ -1951,9 +2085,10 @@ function showGate(door) {
     $('#gate-email').value = '';
     try { localStorage.setItem('csl.asked', JSON.stringify({ at: Date.now(), code })); } catch { /* the request is sent; this device will have to ask again */ }
     draw(false); looks = 0;
+    if (!ask.hidden) say.textContent = 'Request sent. This browser could not save your request. Ask the site owner for an invitation code.';
   });
   return new Promise((resolve) => {
-    open = resolve;
+    open = result => { stopRecord(); resolve(result); };
     timer = setInterval(look, 12000); look();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
     $('#gate-code-form').addEventListener('submit', async (e) => {
@@ -1961,8 +2096,8 @@ function showGate(door) {
       const code = $('#gate-code').value; let hit = null;
       try { hit = await findCode(code, SITE.access.codes); } catch { $('#gate-code-say').textContent = 'This browser could not check the code. Open https://priceofpace.com in a current browser.'; return; }
       if (!hit && normalize(code).length >= 10 && await grantedHere(code)) hit = { how: 'grant' };
-      if (!hit) { $('#gate-code-say').textContent = normalize(code).length ? 'That code is not on the list. Check it against the message it came in.' : 'Type the code you were sent.'; $('#gate-code').focus(); return; }
-      clearInterval(timer); remember(localStorage, normalize(code)); resolve(hit);
+      if (!hit) { $('#gate-code').setAttribute('aria-invalid', 'true'); $('#gate-code-say').textContent = normalize(code).length ? 'That code is not on the list. Check it against the message it came in.' : 'Type the code you were sent.'; $('#gate-code').focus(); return; }
+      clearInterval(timer); remember(localStorage, normalize(code)); open(hit);
     });
   });
 }
@@ -2046,7 +2181,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wi
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=52')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=53')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   takeAskFromHash();
