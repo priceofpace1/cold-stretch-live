@@ -65,7 +65,10 @@ export const SITE = {
   // The Coinbase address has not been confirmed on a phone; if it does not open the game, correct it here.
   venues: {
     book: { name: 'Sportsbook', hosts: ['sportsbook.draftkings.com'] },
-    coinbase: { name: 'Coinbase', event: 'https://www.coinbase.com/predictions/event/{event}' },
+    // `game`: a plain link to the game's page, drawn under an open signal and on the game page. Its event code is built
+    // from `series`, the slate's date and the scoreboard's two team codes; nothing is read from the exchange to make it.
+    // Where the exchange's code for a school differs from the scoreboard's, the link lands on a page that is not found.
+    coinbase: { name: 'Coinbase', event: 'https://www.coinbase.com/predictions/event/{event}', game: true, series: 'KXNCAAMBTOTAL' },
     kalshi: { name: 'Kalshi', event: 'https://kalshi.com/markets/kxncaambtotal/mens-college-basketball-total-points/{event}' },
   },
 

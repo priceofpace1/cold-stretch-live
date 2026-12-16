@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=53">
+<link rel="stylesheet" href="css/app.css?v=54">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -246,14 +246,14 @@
         </details>
         <p class="gloss"><span><i class="k-line"></i>Three-minute average</span><span><i class="k-thin"></i>Each reading</span><span><i class="k-band"></i>Within 2 deviations: no trade</span><span><i class="k-low"></i>Book low: over side</span><span><i class="k-high"></i>Book high: no call</span><span><i class="k-off"></i>Lopsided game: signals off</span></p>
       </div>
-      <p class="note" id="table-key" hidden><span class="q"></span>live quote&emsp;<span class="q d"></span>quote more than 45 seconds old&emsp;<span class="key-wide">Sorted by closeness to a signal; a column heading sorts by that column. Trend: the three-minute average of fair minus sportsbook since the tip, in deviations, with the rule’s mark dotted on both sides. Upright line: a signal logged. Dot: where it stands now. Bar: its range.</span><span class="key-narrow">Sorted by closeness to a signal. Each line is the gap since the tip; the dotted lines are the rule’s mark.</span></p>
+      <p class="note" id="table-key" hidden><span class="q"></span>live quote&emsp;<span class="q d"></span>quote more than 45 seconds old&emsp;<span class="key-wide">Sorted by closeness to a signal; a column heading sorts by that column. Trend: the three-minute average of fair minus sportsbook since the tip, in deviations, with the rule’s mark dotted on both sides. Upright line: a signal logged. Dot: where it stands now. Bar: its range. At pace: where the total lands if scoring keeps the rate it has had so far, from minute 4.</span><span class="key-narrow">Sorted by closeness to a signal. Each line is the gap since the tip; the dotted lines are the rule’s mark. At pace: the total if scoring keeps its rate so far.</span></p>
       <div class="wall" id="wall" hidden></div>
       <p><button type="button" class="key" id="more-games" hidden></button></p>
       <div class="panel stand" id="stand" hidden>
         <div class="stand-head" id="stand-head">
           <button type="button" class="th" data-sort="game">Game</button><button type="button" class="th" data-sort="clock">Clock</button><span>Trend since tip</span>
-          <span class="axis" aria-hidden="true"><span class="z-l">Book high</span><span class="z-r">Book low: over side</span><i style="left:0%">−4</i><i style="left:25%">−2</i><i style="left:50%">0</i><i style="left:75%">+2</i><i style="left:100%">+4</i></span>
-          <button type="button" class="th r" data-sort="book">Sportsbook</button><button type="button" class="th r" data-sort="fair">Fair</button><button type="button" class="th r" data-sort="gap">Gap</button><button type="button" class="th r" data-sort="dev">Dev.</button><button type="button" class="th r" data-sort="held">Held</button><button type="button" class="th" data-sort="near">Standing</button>
+          <span class="axis" aria-hidden="true"><span class="z-l">Book high</span><span class="z-r">Book low</span><i style="left:0%">−4</i><i style="left:25%">−2</i><i style="left:50%">0</i><i style="left:75%">+2</i><i style="left:100%">+4</i></span>
+          <button type="button" class="th r" data-sort="pre" title="The sportsbook's total before the tip">Pregame</button><button type="button" class="th r" data-sort="pace" title="Where the total lands if scoring keeps the rate it has had so far. Sorts by how far that is from the pregame total">At pace</button><button type="button" class="th r" data-sort="book">Sportsbook</button><button type="button" class="th r" data-sort="fair">Fair</button><button type="button" class="th r" data-sort="gap">Gap</button><button type="button" class="th r" data-sort="dev">Dev.</button><button type="button" class="th r" data-sort="held">Held</button><button type="button" class="th" data-sort="near">Standing</button>
         </div>
         <div id="stand-rows"></div>
         <p class="more-rows"><button type="button" class="key" id="more-rows" hidden></button></p>
@@ -311,6 +311,7 @@
       </div>
       <div class="sched feed" id="game-feed" aria-label="Signals in this game" hidden></div>
       <p class="note rule-line" id="game-rule" hidden></p>
+      <p class="note" id="game-cb" hidden><a class="bet" target="_blank" rel="noopener">Open this game on Coinbase</a> <span>The link is built from the scoreboard’s team codes. If Coinbase files a school under another code it will not find the game.</span></p>
       <p class="venue" id="game-venue" hidden><span class="note">Bet at</span><span class="seg venue-seg" role="group" aria-label="Where you bet"></span></p>
       <p class="card-share" id="card-share" hidden><button type="button" class="key" id="share-card">Share this result</button><span class="note" id="card-note" aria-live="polite"></span></p>
       <div class="markets" id="markets" role="group" aria-label="Market" hidden>
@@ -564,7 +565,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=53"></script>
+<script type="module" src="js/app.js?v=54"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

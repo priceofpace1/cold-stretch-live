@@ -920,3 +920,25 @@ html.gated body { padding-bottom: 0; }
 .tag { display: inline-block; margin-left: 2px; padding: 0 6px; border: 1px solid currentColor; font-size: 12px; font-weight: 600; line-height: 1.5; letter-spacing: 0; vertical-align: 1px; white-space: nowrap; }
 .more-rows { margin: 14px 0 0; }
 .more-rows .key { width: 100%; min-height: 44px; }
+
+/* release 54: the pregame total and the total at this pace beside the sportsbook's number */
+.stand { --cols: minmax(160px, 1.5fr) 80px minmax(120px, 1.3fr) minmax(150px, 1.4fr) 58px 52px 74px 54px 50px 50px 46px minmax(150px, 1.1fr); }
+.stand-head, .stand-row { column-gap: 12px; }
+.c-num.pre, .c-num.pace { font-weight: 400; color: var(--sub); }
+.stand-row.is-signal .c-num.pre, .stand-row.is-signal .c-num.pace { color: #fff; }
+#game-cb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 14px 0 0; }
+@media (max-width: 860px) {
+  .stand { --cols: minmax(0, 1fr) auto; }
+  .stand-head, .stand-row { column-gap: 14px; }
+  .c-nums { row-gap: 4px; }
+  .c-num.pre, .c-num.pace { order: 2; }
+}
+/* between a phone and a wide screen the table sheds the range strip and the gap in points, so it never scrolls sideways */
+@media (min-width: 861px) and (max-width: 1279px) {
+  .stand { --cols: minmax(150px, 1.5fr) 78px minmax(110px, 1fr) 56px 50px 72px 52px 48px 44px minmax(140px, 1fr); }
+  .stand-row .c-plot, .stand-head .axis, .c-num.gap, .stand-head [data-sort="gap"] { display: none; }
+}
+@media (min-width: 861px) and (max-width: 1023px) {
+  .stand { --cols: minmax(140px, 1.4fr) 74px 54px 48px 70px 50px 46px 42px minmax(130px, 1fr); }
+  .stand-row .c-spark, .stand-head > span:not(.axis) { display: none; }
+}

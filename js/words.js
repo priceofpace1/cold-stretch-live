@@ -32,7 +32,7 @@ export function boardWords(d) {
     if (d.today && d.ahead) return { head: `No games are underway. ${are(d.ahead, 'still to tip')}, the next at ${d.nextTip}.`, sub: `No live line has been recorded yet today. ${from}` };
     return { head: 'No live lines were recorded for this slate.', sub: 'ESPN drops the live line at the final whistle, so a slate can only be measured while the recorder is running.' };
   }
-  const apart = `Across ${plural(d.readings, 'reading')} the sportsbook and the fair number have been ${d.apart.toFixed(1)} points apart on average.`;
+  const apart = `Across ${d.readings === 1 ? '1 reading' : `${Number(d.readings).toLocaleString('en-US')} readings`} the sportsbook and the fair number have been ${d.apart.toFixed(1)} points apart on average.`;
   const done = s.won + s.lost + s.pushed, buy = d.buy || 2, hold = d.holdMin || 2;
   const needs = `A signal needs the three-minute average ${buy} deviations from fair, held for ${numWord(hold)} minutes.`;
   if (d.today && d.live) {

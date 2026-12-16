@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=53';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=53';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=53';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=53';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=53';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=53';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=53';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=53';
-import { cardModel, drawCard } from './card.js?v=53';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=54';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=54';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=54';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=54';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=54';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=54';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=54';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=54';
+import { cardModel, drawCard } from './card.js?v=54';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -425,7 +425,7 @@ function standingOf(g, st, dev, on, path) {
   if (on) { const sig = signalsOf(g).find((x) => x.market === 'total' && onNow(g, x)); return { text: `Signal: ${sig.side.toLowerCase()} ${f1(signalNow(sig, nowRow(g)).line)}`, cls: 'is-called', frac: 1 }; }
   if (cls !== 'is-live' && !(st && st.best && st.best.weight === 3)) return { text, cls, frac: null }; // outside the window, or no line to measure
   if (dev == null) return { text: 'Measuring', cls: 'is-live', frac: null };
-  if (dev < 0) return { text: 'Book above fair, no call', cls: 'is-live', frac: null }; // overs only
+  if (dev < 0) return { text: dev > -0.5 ? 'Level with fair, no call' : 'Book above fair, no call', cls: 'is-live', frac: null }; // overs only; the three-minute average decides, not the latest reading
   const run = standRun(g, dev), side = 'over', need = HOLD_SEC - HOLD_SLACK;
   if (run && run.sec < need) return { text: `Past the mark, held ${clockOf(run.sec)} of ${clockOf(HOLD_SEC)}`, cls: 'is-live is-hot', frac: run.sec / HOLD_SEC };
   if (run) return { text: `Past the mark ${clockOf(run.sec)}, ${side}`, cls: 'is-live is-hot', frac: 1 };
@@ -448,14 +448,22 @@ function standRow(g, i) {
   plot.append(rangePlot({ gap: dev, lo: gaps.length ? Math.min(...gaps) : null, hi: gaps.length ? Math.max(...gaps) : null, signal: on, threshold: RULES.buyDev, span: 2 * RULES.buyDev, unit: ' deviations' }));
   const nums = h('span', 'c-nums');
   const num = (label, value, kind) => { const c = h('span', `c-num ${kind}`, value); c.dataset.l = label; return c; };
-  const book = num('Book', now ? f1(now.book) : '–', 'book'), run = standRun(g, dev);
+  const book = num('Book', now ? f1(now.book) : '–', 'book'), run = standRun(g, dev), pre = preOf(g), pace = paceOf(g);
+  const paceCell = num('At pace', pace != null ? String(Math.round(pace)) : '–', 'pace');
+  if (pace != null && pre) paceCell.title = `${Math.abs(Math.round(pace - pre[0]))} ${pace < pre[0] ? 'under' : 'over'} the pregame total if scoring keeps this rate`;
   // The square says how fresh the sportsbook's number is: filled for a live quote, open once it is more than 45 seconds old.
   if (g.state === 'in' && now) { const q = h('i', `q${g.live && Date.now() - g.live.at < QUOTE_LIVE_MS ? '' : ' d'}`); q.title = g.live && Date.now() - g.live.at < QUOTE_LIVE_MS ? 'Live quote' : 'Quote more than 45 seconds old'; book.prepend(q); }
-  nums.append(book, num('Fair', now ? f1(now.fair) : '–', 'fair'), num('Gap', now ? signed(now.gap) : '–', 'gap'), num('Dev', dev != null ? signed(dev) : '–', 'dev'), num('Held', run ? clockOf(run.sec) : '–', 'held'));
+  nums.append(num('Pregame', pre ? f1(pre[0]) : '–', 'pre'), paceCell, book, num('Fair', now ? f1(now.fair) : '–', 'fair'), num('Gap', now ? signed(now.gap) : '–', 'gap'), num('Dev', dev != null ? signed(dev) : '–', 'dev'), num('Held', run ? clockOf(run.sec) : '–', 'held'));
   const where = standingOf(g, st, dev, on, path), status = h('span', `c-status ${where.cls}`, where.text);
   if (where.frac != null) { const bar = h('i', 'prog'), fill = h('b'); fill.style.width = `${Math.round(100 * where.frac)}%`; bar.append(fill); status.append(bar); }
   row.append(game, h('span', 'c-clock', clockText(g)), spark, plot, nums, status);
   return row;
+}
+/** Where the total lands if scoring keeps the rate it has had so far: the points on the board over the share of a game's scoring that has usually come by this minute. null before minute 4, when it swings too far to read. */
+function paceOf(g) {
+  if (!g || g.state !== 'in' || !(g.minute >= 4) || !S.model) return null;
+  const share = S.model.share(g.minute);
+  return share > 0 ? (g.away.pts + g.home.pts) / share : null;
 }
 const QUOTE_LIVE_MS = 45000;
 const PHONE_ROWS = 10; // games listed on a phone before "Show all"
@@ -481,6 +489,7 @@ function standGames() {
 /** The board's rows under the filter in force: closest to a signal first. */
 const SORTS = {
   game: (g) => g.away.name.toLowerCase(), clock: (g) => (g.state === 'in' ? g.minute : null),
+  pre: (g) => { const p = preOf(g); return p ? p[0] : null; }, pace: (g) => { const p = preOf(g), x = paceOf(g); return p && x != null ? x - p[0] : null; },
   book: (g) => { const s = series(g); return s.length ? s[s.length - 1].book : null; }, fair: (g) => { const s = series(g); return s.length ? s[s.length - 1].fair : null; },
   gap: (g) => { const s = series(g); return s.length ? s[s.length - 1].gap : null; }, dev: (g) => { const d = devNow(g); return d == null ? null : Math.abs(d); },
   held: (g) => { const r = standRun(g, devNow(g)); return r ? r.sec : null; },
@@ -728,17 +737,31 @@ function signalRow(g, s, withGame) {
  * line still worth taking. At a prediction market it names the best contract on the signal's side when one clears its
  * price and fees, and otherwise links to the game's market without a call.
  */
+const MONTHS3 = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+/**
+ * The game's page on Coinbase. The address is the exchange's event code: its series, the slate's date and the two team
+ * codes, away then home. The codes used are the scoreboard's, and nothing is read from the exchange, so a school the
+ * exchange codes differently gets a link to a page that is not found. null where the setting is off or a code is missing.
+ */
+function coinbaseGame(g, date = S.date) {
+  const v = VENUES.coinbase, d = String(date || '');
+  if (!v || !v.game || !v.event || !v.series || !g || !g.away || !g.home || !g.away.abbr || !g.home.abbr || !/^\d{8}$/.test(d)) return null;
+  const code = `${v.series}-${d.slice(2, 4)}${MONTHS3[+d.slice(4, 6) - 1]}${d.slice(6, 8)}${g.away.abbr}${g.home.abbr}`.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  return safeLink(v.event.replace('{event}', encodeURIComponent(code))) || null;
+}
 function betRow(g, s) {
   const v = VENUES[VENUE.key];
   if (!v) return null;
   const row = h('div', 'bet-row'), link = (label, href, primary) => { const a = h('a', primary ? 'bet is-go' : 'bet', label); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; };
   if (VENUE.key === 'book') {
     const side = s.side === 'Over' ? 'over' : 'under', href = g.live && g.live.links ? g.live.links[side] : null, now = nowRow(g);
-    const state = signalNow(s, now), price = g.live ? g.live[side] : null;
-    if (!href || state.state !== 'on' || !now || price == null || now.markets.total.line !== g.live.total) return null;
-    const w = betWords({ key: 'book', name: v.name }, s.side, { line: g.live.total, price, goodTo: S.model.goodTo(now.markets.total, s.side, price) });
-    row.append(link(w.label, href, true), h('span', 'note', w.note));
-    return row;
+    const state = signalNow(s, now), price = g.live ? g.live[side] : null, cb = coinbaseGame(g);
+    if (href && state.state === 'on' && now && price != null && now.markets.total.line === g.live.total) {
+      const w = betWords({ key: 'book', name: v.name }, s.side, { line: g.live.total, price, goodTo: S.model.goodTo(now.markets.total, s.side, price) });
+      row.append(link(w.label, href, true), h('span', 'note', w.note));
+    }
+    if (cb && g.state === 'in') row.append(link('Open this game on Coinbase', cb, false));
+    return row.childElementCount ? row : null;
   }
   if (!v.event) return null;
   const q = cbQuote(g, standing(g));
@@ -1066,6 +1089,7 @@ function renderGame() {
   const top = lead.slice(0, Math.max(GAME_FEED_SHOWN, lead.filter((x) => x.s.result === 'Pending').length)); // every open one, then the newest
   $('#game-feed').replaceChildren(...top.flatMap(({ s }) => signalRow(g, s, false)));
   $('#game-venue').hidden = venueKeys.length < 2 || !(g.state === 'in' && lead.some(({ s }) => s.result === 'Pending'));
+  { const cb = g.state === 'post' ? null : coinbaseGame(g), el = $('#game-cb'); el.hidden = !cb; if (cb) el.firstElementChild.href = cb; }
   if (top.length < lead.length) {
     const more = h('button', 'feed-all', `All ${lead.length} signals in this game, in full`); more.type = 'button';
     more.addEventListener('click', () => $('#sig-block').scrollIntoView({ block: 'start' }));
@@ -2181,7 +2205,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wi
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=53')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=54')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   takeAskFromHash();
