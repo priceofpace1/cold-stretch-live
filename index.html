@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=54">
+<link rel="stylesheet" href="css/app.css?v=55">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -64,10 +64,10 @@
     <section class="gate-record" aria-labelledby="gate-record-title">
       <div class="gate-bar">
         <h2 id="gate-record-title">The record</h2>
-        <button type="button" id="gate-method-link">How we grade <span aria-hidden="true">↓</span></button>
+        <button type="button" id="gate-method-link">How we grade</button>
       </div>
       <div class="gate-bar gate-meta">
-        <span>Game totals · Overs only · <span id="gate-scope"></span></span>
+        <span>Game totals, overs only, <span id="gate-scope"></span></span>
         <label id="gate-filter">Rule period <select id="gate-period" disabled><option value="">All periods</option></select></label>
       </div>
       <dl class="gate-figs" id="gate-figs" aria-busy="true">
@@ -246,7 +246,8 @@
         </details>
         <p class="gloss"><span><i class="k-line"></i>Three-minute average</span><span><i class="k-thin"></i>Each reading</span><span><i class="k-band"></i>Within 2 deviations: no trade</span><span><i class="k-low"></i>Book low: over side</span><span><i class="k-high"></i>Book high: no call</span><span><i class="k-off"></i>Lopsided game: signals off</span></p>
       </div>
-      <p class="note" id="table-key" hidden><span class="q"></span>live quote&emsp;<span class="q d"></span>quote more than 45 seconds old&emsp;<span class="key-wide">Sorted by closeness to a signal; a column heading sorts by that column. Trend: the three-minute average of fair minus sportsbook since the tip, in deviations, with the rule’s mark dotted on both sides. Upright line: a signal logged. Dot: where it stands now. Bar: its range. At pace: where the total lands if scoring keeps the rate it has had so far, from minute 4.</span><span class="key-narrow">Sorted by closeness to a signal. Each line is the gap since the tip; the dotted lines are the rule’s mark. At pace: the total if scoring keeps its rate so far.</span></p>
+      <p class="note" id="table-key" hidden><span class="q"></span>live quote&emsp;<span class="q d"></span>quote more than 45 seconds old</p>
+      <details class="fold" id="table-how" hidden><summary>How to read this table</summary><p class="note"><span class="key-wide">Sorted by closeness to a signal; a column heading sorts by that column. Trend: the three-minute average of fair minus sportsbook since the tip, in deviations, with the rule’s mark dotted on both sides. Upright line: a signal logged. Dot: where it stands now. Bar: its range. At pace: where the total lands if scoring keeps the rate it has had so far, from minute 4.</span><span class="key-narrow">Sorted by closeness to a signal. Each line is the gap since the tip; the dotted lines are the rule’s mark. At pace: the total if scoring keeps its rate so far.</span></p></details>
       <div class="wall" id="wall" hidden></div>
       <p><button type="button" class="key" id="more-games" hidden></button></p>
       <div class="panel stand" id="stand" hidden>
@@ -281,7 +282,7 @@
     </section>
 
     <div class="split">
-      <section class="panel">
+      <section class="panel" id="hist-panel">
         <h2 id="hist-title">All readings</h2>
         <p class="note" id="hist-note">The three-minute average at every reading between minute 4 and minute 38.</p>
         <p class="note" id="hist-figs" hidden></p>
@@ -511,7 +512,7 @@
       </div>
     </details>
 
-    <div class="block">
+    <div class="block" id="ledger-block">
       <h2>Ledger</h2>
       <div class="filters">
         <div class="seg" id="led-result" role="group" aria-label="Result">
@@ -565,7 +566,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=54"></script>
+<script type="module" src="js/app.js?v=55"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

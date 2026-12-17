@@ -46,7 +46,10 @@ export function boardWords(d) {
       return { head, sub: `${where} has stood ${on[0].dev.toFixed(1)} deviations from the model’s fair number for ${plural(on[0].min, 'minute')}. That is a disagreement between a model and a market, logged before the result is known. It does not mean the market is wrong.${today}` };
     }
     if (near && near.dev >= (d.lean || 1.5)) return { head: `A gap is building at ${near.name}.`, sub: `Its three-minute average is ${near.dev.toFixed(1)} deviations from fair. ${needs}${today}` };
-    const head = d.live === 1 ? 'No material gap in the one live game.' : `No material gaps across ${numWord(d.live)} live games.`;
+    // only the games with a sportsbook line are being measured; where that is fewer than are live, the sentence says so
+    const n = d.measured == null ? d.live : d.measured, lined = n < d.live ? ' with a line' : '';
+    const head = n === 0 ? (d.live === 1 ? 'The one live game has no sportsbook line.' : `None of the ${numWord(d.live)} live games has a sportsbook line.`)
+      : n === 1 ? `No material gap in the one live game${lined}.` : `No material gaps across ${numWord(n)} live games${lined}.`;
     return { head, sub: `${needs}${near ? ` The closest game is ${near.name}, at ${near.dev.toFixed(1)}.` : ''}${today}${d.record ? '' : ` ${apart}`}` };
   }
   const tally = `${plural(s.n, 'signal')}, ${settled(s)}${s.open ? `, ${s.open} open` : ''}`;

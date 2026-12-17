@@ -785,7 +785,7 @@ html.gated body { padding-bottom: 0; }
 .gate-in { max-width: calc(1040px + 2 * var(--pad)); margin: auto; padding: 0 var(--pad) 36px; }
 .gate-mast, .gate-bar, .gate-row, .gate-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .gate-mast { border-bottom: 1px solid var(--rule); padding: 22px 0; flex-wrap: wrap; }
-.gate-k { font: 500 12px/1.4 var(--sans); text-transform: uppercase; letter-spacing: .11em; color: var(--sub); }
+.gate-k { font: 500 13px/1.4 var(--sans); color: var(--sub); }
 .gate-intro, .gate-exhibit { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(352px, 1fr); gap: clamp(32px, 5vw, 76px); }
 .gate-intro { padding: clamp(34px, 4vw, 62px) 0; align-items: start; }
 .gate-head { font: 300 clamp(46px, 5vw, 68px)/1 var(--serif); letter-spacing: -.035em; text-wrap: balance; max-width: 16ch; }
@@ -862,7 +862,7 @@ html.gated body { padding-bottom: 0; }
 @media (max-width: 540px) {
   .gate-in { padding-inline: 18px; }
   .gate-mast { padding: 16px 0; }
-  .gate-k { font-size: 11px; letter-spacing: .06em; }
+  .gate-k { font-size: 13px; }
   .gate-head { font-size: clamp(38px,11vw,49px); }
   .gate-meta { margin-top: 6px; }
   .gate-meta label { display: flex; flex: 1 0 100%; align-items: center; }
@@ -941,4 +941,18 @@ html.gated body { padding-bottom: 0; }
 @media (min-width: 861px) and (max-width: 1023px) {
   .stand { --cols: minmax(140px, 1.4fr) 74px 54px 48px 70px 50px 46px 42px minmax(130px, 1fr); }
   .stand-row .c-spark, .stand-head > span:not(.axis) { display: none; }
+}
+
+/* release 55: thumb-sized controls and folded Record tables on a phone */
+.fold-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: inherit; text-align: left; cursor: pointer; }
+.fold-h::after { content: "+"; flex: none; font: 600 20px/1 var(--sans); }
+.fold-h[aria-expanded="true"]::after { content: "−"; }
+.block.is-shut > :not(h2) { display: none !important; }
+.block.is-shut { padding-bottom: 0; }
+#table-how { margin-top: 2px; }
+#table-how summary { min-height: 36px; }
+@media (max-width: 860px) {
+  .tool .key, .filters .seg button, .seg button { min-height: 44px; min-width: 44px; }
+  .tabs button { min-height: 44px; }
+  .fold summary { min-height: 44px; }
 }

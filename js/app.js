@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=54';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=54';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=54';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=54';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=54';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=54';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=54';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=54';
-import { cardModel, drawCard } from './card.js?v=54';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=55';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=55';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=55';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=55';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=55';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=55';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=55';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=55';
+import { cardModel, drawCard } from './card.js?v=55';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -466,6 +466,7 @@ function paceOf(g) {
   return share > 0 ? (g.away.pts + g.home.pts) / share : null;
 }
 const QUOTE_LIVE_MS = 45000;
+const HIST_FROM = 300; // readings on today's slate before its distribution is drawn
 const PHONE_ROWS = 10; // games listed on a phone before "Show all"
 
 const heat = (g) => { const st = standing(g); if (!st) return -1; const big = Math.abs(devNow(g) || 0); return (signalOn(g) ? 1000 : 0) + (st.best ? st.best.weight * 100 : 0) + (st.eligible ? 50 : 0) + big; };
@@ -601,7 +602,7 @@ function renderLead(all) {
   renderRuleLine($('#rule-line'), S.date);
   const { head, sub } = boardWords({
     loaded: !!S.scoresAt, today: isToday(), weekday: new Date(toUTC(S.date)).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
-    games: all.length, live, ahead: ahead.length, nextTip: ahead.length ? timeLabel(ahead[0].start) : '', anyFinal: all.some((g) => g.state === 'post'),
+    games: all.length, live, measured: all.filter((g) => g.state === 'in' && series(g).length).length, ahead: ahead.length, nextTip: ahead.length ? timeLabel(ahead[0].start) : '', anyFinal: all.some((g) => g.state === 'post'),
     readings: st.n, apart: st.abs || 0, firstMinute: RULES.firstMinute, afterFact: S.date < RULES.liveSince, record: graded,
     buy: RULES.buyDev, lean: RULES.leanDev, holdMin: HOLD_SEC / 60, on: out.on, near: out.near,
     signals: { n: sig.length, open: count('Pending'), won: count('Won'), lost: count('Lost'), pushed: count('Push') },
@@ -610,6 +611,7 @@ function renderLead(all) {
   $('#lead-head').textContent = head;
   $('#lead-sub').textContent = sub; $('#lead-sub').hidden = !sub;
   // How close the two numbers ran on this slate sits with the distribution it describes.
+  $('#hist-panel').hidden = isToday() && st.n < HIST_FROM; // a few dozen readings draw a chart that says nothing
   $('#hist-figs').hidden = !st.n;
   if (st.n) $('#hist-figs').textContent = `Sportsbook and fair ${isToday() ? 'have been' : 'were'} ${st.abs.toFixed(1)} points apart on average. The book sat ${RULES.buyDev} deviations or more below fair on ${st.low.toFixed(1)}% of readings and that far above it on ${st.high.toFixed(1)}%, with ${plural(signals, 'signal')} logged.`;
   const y = yard();
@@ -969,7 +971,7 @@ function renderBoard() {
   const gaps = renderLead(all);
   const trend = S.mode === 'trend';
   for (const b of document.querySelectorAll('#mode button')) b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode));
-  $('#trend-key').hidden = !trend || !rows.length; $('#table-key').hidden = trend || !rows.length;
+  $('#trend-key').hidden = !trend || !rows.length; $('#table-key').hidden = trend || !rows.length; $('#table-how').hidden = trend || !rows.length;
   $('#wall').hidden = !trend || !rows.length; $('#stand').hidden = trend || !rows.length;
   // A finished slate is sixty charts long. Live games always draw; finished ones show the first few until asked.
   const liveRows = rows.filter((g) => g.state === 'in'), doneRows = rows.filter((g) => g.state !== 'in');
@@ -1666,7 +1668,8 @@ function renderPulse() {
   // The recorder only runs while games are on, so its age means something only then. Late, with games live, it is a warning.
   const mins = S.recordedAt ? Math.max(0, Math.round((Date.now() / 1000 - S.recordedAt) / 60)) : null;
   const rec = mins == null || !isToday() || !live ? '' : mins > 12 ? `, recorder last saved ${mins} min ago` : `, recorder ${mins} min ago`;
-  p.replaceChildren(h('b', '', isToday() ? `${live} live` : dayLabel(S.date)), document.createTextNode(`, scores ${age}s ago`), h('span', 'wide', rec));
+  if (isToday()) p.replaceChildren(h('b', '', `${live} live`), document.createTextNode(`, scores ${age}s ago`), h('span', 'wide', rec));
+  else p.replaceChildren(h('b', '', dayLabel(S.date)));
 }
 /** The browser tab carries the number of signals that can be bet now, so a tab left in the background still says when one fires. */
 function renderTitle() {
@@ -1858,6 +1861,21 @@ if (AL.prefs.on) {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && AL.prefs.on && AL.prefs.awake) keepAwake(true); });
 if (typeof navigator !== 'undefined' && navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && typeof e.data.go === 'string' && e.data.go.startsWith('#/')) go(e.data.go); });
 
+/**
+ * On a phone the Record page's tables and ledger start folded under their headings, so the headline, the chart and the
+ * alert test come first. Each heading becomes a button. On a wider screen nothing changes.
+ */
+const FOLDS = ['line-block', 'rule-block', 'split-block', 'late-block', 'said-block', 'ledger-block'];
+function foldRecord() {
+  if (!(globalThis.matchMedia && matchMedia('(max-width: 860px)').matches)) return;
+  for (const id of FOLDS) {
+    const block = $(`#${id}`), head = block && block.querySelector('h2');
+    if (!head || head.querySelector('button')) continue;
+    const b = h('button', 'fold-h', head.textContent); b.type = 'button'; b.setAttribute('aria-expanded', 'false');
+    b.addEventListener('click', () => { const shut = block.classList.toggle('is-shut'); b.setAttribute('aria-expanded', String(!shut)); });
+    head.replaceChildren(b); block.classList.add('is-shut');
+  }
+}
 function render() { S.memo.clear(); renderVenue(); renderPulse(); if (S.view === 'board') renderBoard(); if (S.view === 'game') renderGame(); if (S.view === 'record') renderRecord(); if (S.view === 'about') renderAbout(); cbAlert(); renderTitle(); try { checkAlerts(); renderAlerts(); } catch (e) { console.warn('alerts', e); } }
 
 async function refresh(force) {
@@ -1889,6 +1907,7 @@ $('#prev').addEventListener('click', () => go(boardHash(shiftDay(S.date, -1))));
 $('#next-day').addEventListener('click', () => go(boardHash(shiftDay(S.date, 1))));
 $('#today').addEventListener('click', () => go(boardHash(today())));
 $('#only').addEventListener('click', () => { S.only = !S.only; renderBoard(); });
+foldRecord();
 for (const b of document.querySelectorAll('#stand-head .th')) b.addEventListener('click', () => { const k = b.dataset.sort; S.sort = k === 'near' ? { key: 'near', dir: -1 } : S.sort.key === k ? { key: k, dir: -S.sort.dir } : { key: k, dir: k === 'game' ? 1 : -1 }; S.cursor = -1; renderBoard(); });
 for (const b of document.querySelectorAll('#filter button')) b.addEventListener('click', () => { S.filter = b.dataset.filter; S.cursor = -1; renderBoard(); });
 for (const b of document.querySelectorAll('#mode button')) b.addEventListener('click', () => { S.mode = b.dataset.mode; try { localStorage.setItem('csl.mode', S.mode); } catch { /* the choice just will not persist */ } S.memo.clear(); renderBoard(); });
@@ -1936,7 +1955,7 @@ function gateRecord() {
     month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
   });
   let all = [], rows = [], steps = [], selected = -1, expanded = false, width = 0;
-  $('#gate-scope').textContent = 'Since ' + dateText(RULES.liveSince);
+  $('#gate-scope').textContent = 'since ' + dateText(RULES.liveSince);
   $('#gate-method-link').onclick = () => {
     method.open = true;
     method.querySelector('summary').focus();
@@ -1947,7 +1966,7 @@ function gateRecord() {
     const range = monthDay(rule.since) + (end ? ' – ' + monthDay(shiftDay(end.since, -1)) : ' onward');
     period.add(new Option(range, rule.version));
     const p = h('p');
-    p.append(h('strong', '', dateText(rule.since) + ' · ' + rule.version), h('br'), RULE_BRIEF[rule.version] || rule.change);
+    p.append(h('strong', '', dateText(rule.since) + ', version ' + rule.version), h('br'), RULE_BRIEF[rule.version] || rule.change);
     $('#gate-rules').append(p);
   }
   function breakdown(r) {
@@ -1963,7 +1982,7 @@ function gateRecord() {
       const be = r.price > 0 ? 100 / (100 + r.price) : -r.price / (100 - r.price);
       pair('Model / break-even', r.chance + '% / ' + pct1(be));
     }
-    pair('Final total', r.final + ' · ' + r.result + ' (' + signed(payOf(r)) + 'u)');
+    pair('Final total', r.final + ', ' + String(r.result).toLowerCase() + ' (' + signed(payOf(r)) + 'u)');
     pair('Rule version', r.rule || '–');
     return dl;
   }
@@ -1978,7 +1997,7 @@ function gateRecord() {
     if (active === next && next.disabled && !prev.disabled) prev.focus({ preventScroll: true });
     $('#gate-position').textContent = 'Signal ' + (i + 1) + ' of ' + rows.length;
     $('#gate-pick').replaceChildren(h('h3', '', r.matchup),
-      h('p', 'gate-note', time(r.ts) + ' · ' + clockLabel(r.t) + (r.score ? ' · ' + r.score : '')),
+      h('p', 'gate-note', time(r.ts) + ', ' + clockLabel(r.t) + (r.score ? ', ' + r.score : '')),
       breakdown(r), h('p', 'gate-note', 'Running balance ' + signed(steps[i].all) + ' units'));
   }
   function chart() {
@@ -1999,13 +2018,13 @@ function gateRecord() {
       const item = h('details'), summary = h('summary');
       summary.append(h('span', 'gr-date', monthDay(r.date)), h('span', 'gr-game', r.matchup),
         h('span', 'gr-call', quote(r)), h('span', 'gr-final', 'Final ' + r.final), h('span', 'gr-result', r.result));
-      item.append(summary, h('p', 'gate-note', 'Logged ' + time(r.ts) + ' · ' + clockLabel(r.t) + (r.score ? ' · ' + r.score : '')), breakdown(r));
+      item.append(summary, h('p', 'gate-note', 'Logged ' + time(r.ts) + ', ' + clockLabel(r.t) + (r.score ? ', ' + r.score : '')), breakdown(r));
       return item;
     }));
   }
   function update() {
     const rule = RULE_HISTORY.find(r => r.version === period.value);
-    $('#gate-scope').textContent = rule ? 'Rule ' + rule.version : 'Since ' + dateText(RULES.liveSince);
+    $('#gate-scope').textContent = rule ? 'rule ' + rule.version : 'since ' + dateText(RULES.liveSince);
     rows = period.value ? all.filter(r => r.rule === period.value) : all;
     const x = statsOf(rows);
     $('#gate-rec').textContent = x.won + '–' + x.lost;
@@ -2014,8 +2033,8 @@ function gateRecord() {
     $('#gate-n').textContent = String(x.n);
     $('#gate-history').hidden = !x.n;
     if (!x.n) { status.textContent = 'No wins or losses recorded for this period.'; return; }
-    status.textContent = 'Return ' + signed(100 * x.ret) + '% · Break-even ' + pct1(x.be) +
-      ' · Latest graded call logged ' + time(rows.at(-1).ts);
+    status.textContent = 'Return ' + signed(100 * x.ret) + '%, break-even ' + pct1(x.be) +
+      '. Latest graded call logged ' + time(rows.at(-1).ts) + '.';
     steps = recordSteps(rows);
     expanded = false; selected = -1; width = 0;
     inspect(rows.length - 1);
@@ -2205,7 +2224,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wi
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=54')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=55')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   takeAskFromHash();
