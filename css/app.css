@@ -956,3 +956,6 @@ html.gated body { padding-bottom: 0; }
   .tabs button { min-height: 44px; }
   .fold summary { min-height: 44px; }
 }
+/* release 57: a record past 100 wins stays on one line in the phone's strip of three figures */
+.figures dd { white-space: nowrap; }
+@media (max-width: 860px) { #proof dd, .proof dd { font-size: clamp(20px, 6.2vw, 26px); } }

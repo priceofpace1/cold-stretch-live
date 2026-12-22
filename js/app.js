@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=56';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=56';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=56';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=56';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=56';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=56';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=56';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF, nearer } from './words.js?v=56';
-import { cardModel, drawCard } from './card.js?v=56';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=57';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=57';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=57';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=57';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=57';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=57';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=57';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF, nearer } from './words.js?v=57';
+import { cardModel, drawCard } from './card.js?v=57';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -626,7 +626,7 @@ function renderLead(all) {
   if (st.n) $('#hist-figs').textContent = `Sportsbook and fair ${isToday() ? 'have been' : 'were'} ${st.abs.toFixed(1)} points apart on average. The book sat ${RULES.buyDev} deviations or more below fair on ${st.low.toFixed(1)}% of readings and that far above it on ${st.high.toFixed(1)}%, with ${plural(signals, 'signal')} logged.`;
   const y = yard();
   $('#sigma-note').textContent = `The bold line is the three-minute rolling average of fair minus book, and the signal is judged on it. One deviation is ${y.total.toFixed(1)} points, the usual spread of that average. A signal needs ${RULES.buyDev}, about ${(RULES.buyDev * y.total).toFixed(1)} points, at a price the chance clears.${y.readings ? ` Measured on ${y.readings} readings through ${dayLabel(y.through)}.` : ''} Each small chart ends at minute ${RULES.lastMinute}, where signals stop.`;
-  $('#hist-title').textContent = st.n ? `All ${plural(st.n, 'reading')}` : 'All readings';
+  $('#hist-title').textContent = st.n > 1 ? `All ${st.n.toLocaleString('en-US')} readings` : 'All readings';
   $('#hist-note').textContent = st.n ? `The three-minute average at every reading between minute ${RULES.measureFrom} and minute ${RULES.measureTo}, across ${plural(measured, 'game')}. Lopsided spots are left out, because signals are off there.` : 'The distribution fills in as lines are recorded.';
   return devs;
 }
@@ -2234,7 +2234,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wi
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=56')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=57')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   takeAskFromHash();
