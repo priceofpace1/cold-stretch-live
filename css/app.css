@@ -959,3 +959,47 @@ html.gated body { padding-bottom: 0; }
 /* release 57: a record past 100 wins stays on one line in the phone's strip of three figures */
 .figures dd { white-space: nowrap; }
 @media (max-width: 860px) { #proof dd, .proof dd { font-size: clamp(20px, 6.2vw, 26px); } }
+
+/* release 58: while games are live the board comes first, under one compact strip */
+#view-board { display: flex; flex-direction: column; }
+#view-board.live-first > .tool, #view-board.live-first > .nudge, #view-board.live-first > .asks, #view-board.live-first > .alerts, #view-board.live-first > .primer { order: -5; }
+#view-board.live-first > .lead { order: -4; }
+#view-board.live-first > .figures { order: -3; }
+#view-board.live-first > #board-block { order: -1; }
+#view-board.live-first > .proof-note, #view-board.live-first #lead-sub, #view-board.live-first .lead-links, #view-board.live-first #lead-nums, #view-board.live-first > #equity-block { display: none; }
+#view-board.live-first .headline { font-size: clamp(22px, 2.2vw, 28px); max-width: none; }
+#view-board.live-first > .figures { margin-top: 0; }
+#view-board.live-first > .figures > div { padding-top: 8px; padding-bottom: 8px; }
+#view-board.live-first > .figures dd { font-size: 20px; }
+#view-board.live-first > .figures dt { font-size: 12.5px; line-height: 1.3; }
+#view-board.live-first #board-block { display: flex; flex-direction: column; margin-top: 0; }
+#view-board.live-first #table-key, #view-board.live-first #table-how { order: 1; }
+.my-bet { display: grid; gap: 10px; margin: 12px 0 0; }
+.my-bet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-weight: 500; }
+.my-bet .key { min-height: 44px; }
+.my-bet form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; }
+.my-bet form label { display: grid; gap: 4px; font-size: 13px; color: var(--sub); }
+.my-bet input { width: 104px; min-height: 44px; padding: 0 10px; border: 1px solid var(--rule-strong); border-radius: 0; background: var(--panel); color: var(--ink); font: 500 16px var(--sans); }
+.my-bet .note { flex-basis: 100%; }
+.split:not(:has(> :nth-child(2))) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 860px) {
+  #view-board.live-first > .figures dd { font-size: 18px; }
+  #view-board.live-first > .figures dt { font-size: 12px; }
+}
+/* a standing signal: the panel leads, across the full width, and the board follows it */
+.lead > #feed-block .feed .bet-row button.bet { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--ink); background: var(--ink); color: #fff; font-size: inherit; text-align: center; }
+#view-board.live-first.has-signal > .lead { display: flex; flex-direction: column; gap: 14px; }
+#view-board.live-first.has-signal > .lead > .lead-say, #view-board.live-first.has-signal > .lead > #feed-block { flex: none; width: 100%; max-width: none; }
+#view-board.live-first.has-signal #feed-h, #view-board.live-first.has-signal .who > .as-logged + .bet-call + .feed-sub + .feed-sub:not(.latest) { display: none; }
+@media (min-width: 861px) {
+  #view-board.live-first.has-signal #feed { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 32px; align-items: center; }
+  #view-board.live-first.has-signal #feed .who { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: 4px 36px; }
+  #view-board.live-first.has-signal #feed .who > * { grid-column: 1; }
+  #view-board.live-first.has-signal #feed .who > .latest { grid-column: 2; grid-row: 1 / span 4; margin: 0; padding: 0 0 0 32px; border-top: 0; border-left: 1px solid var(--rule); }
+  #view-board.live-first.has-signal #feed .bet-row { flex-direction: column; align-items: stretch; padding: 0; }
+}
+@media (max-width: 860px) {
+  #view-board.live-first.has-signal > .lead { gap: 0; position: relative; }
+  #view-board.live-first.has-signal > .lead > .lead-say { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .lead > #feed-block .feed .bet-row button.bet { width: 100%; }
+}

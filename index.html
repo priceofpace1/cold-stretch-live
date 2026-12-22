@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=57">
+<link rel="stylesheet" href="css/app.css?v=58">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -230,7 +230,7 @@
     </div>
     <p class="note rule-line" id="rule-line" hidden></p>
 
-    <div class="block">
+    <div class="block" id="board-block">
       <div class="block-head">
         <h2 id="board-h">Live board</h2>
         <span class="tabs" id="filter" role="group" aria-label="Show games"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="eligible" aria-pressed="false">Eligible</button><button type="button" data-filter="signals" aria-pressed="false">Signals</button></span>
@@ -275,23 +275,12 @@
       <p class="note" id="equity-read">Filled dots won, open dots lost. Solid lines mark a change of rule. Point at a dot, or tap it, for the signal behind it.</p>
     </figure>
 
-    <section class="notes3" aria-label="What to keep in mind">
-      <div><h2>Calibration</h2><p>The model’s stated chance has run three to four points high in every range tested, so no probability leads this page. That work is open.</p></div>
-      <div><h2>Sample</h2><p id="note-sample">The record is young.</p></div>
-      <div><h2>Collected beside the record</h2><p>Possession data for every live game since Nov 26, and comparison rules that are tallied but never counted.</p></div>
-    </section>
-
     <div class="split">
       <section class="panel" id="hist-panel">
         <h2 id="hist-title">All readings</h2>
         <p class="note" id="hist-note">The three-minute average at every reading between minute 4 and minute 38.</p>
         <p class="note" id="hist-figs" hidden></p>
         <div class="hist" id="hist"></div>
-      </section>
-      <section>
-        <h2>What the games have said</h2>
-        <p class="prose">In 16,086 games from 2022 to 2025, a top-50 team six or more points behind pace at halftime scored at 101.6% of its pregame pace from there. This season, through December 3, 43 such teams scored at 93.5%. A cold stretch coming back is where the site started, not where its record has come from.</p>
-        <p class="prose">The signals are overs, most of them in games running ahead of pace, where the sportsbook’s total stayed below the fair number. <a href="#/about">What the record is made of</a>.</p>
       </section>
     </div>
 
@@ -311,6 +300,15 @@
         <div class="side is-home" id="side-home"></div>
       </div>
       <div class="sched feed" id="game-feed" aria-label="Signals in this game" hidden></div>
+      <section class="my-bet" id="my-bet" aria-label="My bet" hidden>
+        <p class="my-bet-row"><button type="button" class="key is-primary" id="bet-take"></button><span id="bet-say" aria-live="polite"></span><button type="button" class="key" id="bet-edit" hidden>Edit</button><button type="button" class="key" id="bet-drop" hidden>Remove</button></p>
+        <form id="bet-form" hidden>
+          <label>Over <input type="text" inputmode="decimal" id="bet-line" autocomplete="off"></label>
+          <label>Price <input type="text" id="bet-price" autocomplete="off" aria-describedby="bet-help"></label>
+          <button type="submit" class="key is-primary">Save</button>
+          <p class="note" id="bet-help">American odds such as −115, or cents such as 57¢.</p>
+        </form>
+      </section>
       <p class="note rule-line" id="game-rule" hidden></p>
       <p class="note" id="game-cb" hidden><a class="bet" target="_blank" rel="noopener">Open this game on Coinbase</a> <span>The link is built from the scoreboard’s team codes. If Coinbase files a school under another code it will not find the game.</span></p>
       <p class="venue" id="game-venue" hidden><span class="note">Bet at</span><span class="seg venue-seg" role="group" aria-label="Where you bet"></span></p>
@@ -383,6 +381,16 @@
         <p class="share-row"><button type="button" class="key" data-share="record">Share the record</button></p>
       </div>
     </div>
+    <section id="bets-block" aria-labelledby="bets-h" hidden>
+      <h2 class="sums-h" id="bets-h">My bets</h2>
+      <dl class="sums">
+        <div><dt>Won–lost</dt><dd id="b-all">–</dd></div>
+        <div><dt>Units, 1 risked per bet, before fees</dt><dd id="b-units">–</dd></div>
+        <div><dt>The same signals as logged</dt><dd id="b-site">–</dd></div>
+      </dl>
+      <div class="sched log" id="b-rows"></div>
+      <p class="note">Kept in this browser only. Nobody else can see it, it is no part of the public record, and clearing the browser’s data erases it. The Home Screen app and Safari each keep their own list.</p>
+    </section>
     <div id="now-block" hidden>
       <h2 class="sums-h">The rule now, since <span id="now-since">November 25</span></h2>
       <dl class="sums">
@@ -566,7 +574,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=57"></script>
+<script type="module" src="js/app.js?v=58"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {
