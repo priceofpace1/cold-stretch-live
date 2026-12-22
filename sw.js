@@ -19,5 +19,5 @@ self.addEventListener('push', (e) => {
   // on the notice opened the app without saying why.
   const ask = d.ask && typeof d.ask.t === 'string' && typeof d.ask.m === 'string' ? d.ask : null;
   if (ask) e.waitUntil(caches.open('pop-asks').then((c) => c.put(`./__ask/${encodeURIComponent(ask.m)}`, new Response(JSON.stringify({ t: ask.t, at: Date.now() }), { headers: { 'Content-Type': 'application/json' } }))).catch(() => {}));
-  e.waitUntil(self.registration.showNotification(d.title || 'The Price of Pace: a signal fired', { body: d.body || 'Open the board for the call.', tag: d.tag || 'signal', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: typeof d.url === 'string' && d.url.startsWith('#/') ? d.url : '#/board' } }));
+  e.waitUntil(self.registration.showNotification(d.title || 'The Price of Pace: a signal fired', { body: d.body || 'Open the board for the call.', tag: d.tag || 'signal', renotify: true, silent: d.quiet === true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: typeof d.url === 'string' && d.url.startsWith('#/') ? d.url : '#/board' } }));
 });

@@ -404,6 +404,34 @@ class Recording(unittest.TestCase):
         fresh.fresh_alerts(date, now=30); fresh.days[date]['g9'] = dict(wide, id='g9')
         self.assertEqual(fresh.fresh_alerts(date, now=wide['r'][-1][0] + 5), [], 'paused: found, and not sent')
 
+    def test_how_the_line_moved_after_a_signal_is_kept_beside_the_ledger(self):
+        date = record.ALERT_SINCE; g = self.game([5.0] * 40, every=30, final=[90, 90]); g.update(id='g5', date=date)
+        self.store.day(date)['g5'] = g; self.store.save()
+        led = json.load(open(os.path.join(self.dir.name, 'ledger.json'))); m = json.load(open(os.path.join(self.dir.name, 'moves.json')))
+        self.assertIn(date, m['slates']); rule = [r for r in m['rows'] if r['kind'] == 'rule']; self.assertEqual([r['id'] for r in rule], [s['id'] for s in led]); self.assertTrue(rule)
+        s0 = led[0]; at = lambda wait: next((r['bt'] for r in record.rolled(g) if wait <= r['ts'] - s0['ts'] <= wait + 90), None)
+        self.assertEqual((rule[0]['line'], rule[0]['at60'], rule[0]['at600']), (s0['line'], at(60), at(600)))
+        self.assertIsNone(record.move_of(dict(g, r=[r for r in g['r'] if r[0] <= s0['ts']]), s0, 'rule')['at600'], 'not read yet: none, not a guess')
+        self.assertNotIn('at600', json.dumps(led), 'the ledger is not touched')
+        again = record.Store(self.dir.name); again.day('20261212'); again.save()
+        self.assertEqual([r for r in json.load(open(os.path.join(self.dir.name, 'moves.json')))['rows']], m['rows'], 'an earlier slate is read once and kept')
+
+    def test_a_finished_slate_is_summed_up_once_and_only_if_it_had_a_signal(self):
+        import types; sent = []; real = sys.modules.get('send'); sys.path.insert(0, os.path.join(ROOT, 'push')); sys.modules.pop('send', None)
+        import importlib; snd = importlib.import_module('send'); keep = snd.send_slate; snd.send_slate = lambda p, key: (sent.append(p), dict(sent=1, gone=0, failed=0))[1]
+        row = dict(id='g|total|Over', game='g', mkt='total', side='Over', price=-110, result='Won', date='20261221', ts=1)
+        json.dump([row, dict(row, result='Lost', id='h'), dict(row, side='Under', result='Lost'), dict(row, fault='stalled')], open(os.path.join(self.dir.name, 'ledger.json'), 'w'))
+        try:
+            record.slate_note(self.dir.name, '20261221', 'K'); record.slate_note(self.dir.name, '20261221', 'K'); self.assertEqual(len(sent), 1, 'once a slate')
+            self.assertEqual(sent[0]['title'], 'Mon, Dec 21: 1 won, 1 lost'); self.assertIn('−0.1 units on 2 signals. No alerts went out.', sent[0]['body']); self.assertTrue(sent[0]['quiet'])
+            self.assertIsNone(record.slate_note(self.dir.name, '20261222', 'K')); self.assertEqual(len(sent), 1, 'nothing for a slate with no signal')
+            snd.send_slate = lambda p, key: dict(sent=0, gone=0, failed=1); json.dump([dict(row, date='20261223')], open(os.path.join(self.dir.name, 'ledger.json'), 'w'))
+            record.slate_note(self.dir.name, '20261223', 'K'); self.assertNotIn('20261223', json.load(open(os.path.join(self.dir.name, 'slates.json'))), 'one that failed is tried again')
+            snd.send_slate = lambda p, key: 1 / 0; record.slate_note(self.dir.name, '20261223', 'K')   # never raises
+        finally:
+            snd.send_slate = keep
+            if real is not None: sys.modules['send'] = real
+
     def test_announcing_never_raises(self):
         self.assertEqual(record.ANNOUNCE, [], 'no address is told until the alert service exists')
         record.announce(['http://127.0.0.1:9/nothing-listens-here'])

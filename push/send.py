@@ -43,6 +43,25 @@ def payload_of(row):
     return {'title': '%s %s%s: %s' % (row['side'], row['line'], ' at ' + odds(row['price']) if quoted else '', row['matchup']),
             'body': ' '.join(bits), 'url': '#/game/%s/%s/total' % (row['date'], row['game']), 'tag': '%s|%s' % (row['date'], row['id'])}
 
+RULE_SINCE = '20261125'   # the test for an over has not changed since (js/model.js oversSince)
+def slate_payload(date, ledger, tier):
+    """A finished slate in one quiet notice: its signals, its alerts, then where the record and the alert test stand. None
+    for a slate that logged no signal."""
+    def tally(rows):
+        w = [r for r in rows if r['result'] == 'Won']; l = [r for r in rows if r['result'] == 'Lost']
+        net = sum(100 / -r['price'] if r['price'] < 0 else r['price'] / 100 for r in w) - len(l)
+        return len(w), len(l), ('+' if net > -0.05 else '−') + '%.1f' % abs(net)
+    overs = [r for r in ledger if r.get('mkt') == 'total' and r['side'] == 'Over' and not r.get('fault')]
+    day = [r for r in overs if r['date'] == date]
+    if not day: return None
+    w, l, net = tally(day); other = len(day) - w - l; alerts = [r for r in tier.get('rows', []) if r['date'] == date]; aw, al, _ = tally(alerts)
+    rw, rl, rnet = tally([r for r in overs if r['date'] >= RULE_SINCE]); t = tier.get('test') or {}
+    bits = ['%s units on %d signal%s%s.' % (net, len(day), '' if len(day) == 1 else 's', ', %d not settled or level' % other if other else ''),
+            'Alerts: %d won, %d lost.' % (aw, al) if alerts else 'No alerts went out.', 'Record since Nov 25: %d–%d, %s.' % (rw, rl, rnet)]
+    if t.get('graded') is not None: bits.append('Alert test: %d of %d, %d–%d%s.' % (t['graded'], t['of'], t['won'], t['lost'], ', paused' if t.get('paused') else ''))
+    d = time.strptime(date, '%Y%m%d')
+    return {'title': '%s, %s %d: %d won, %d lost' % (time.strftime('%a', d), time.strftime('%b', d), d.tm_mday, w, l), 'body': ' '.join(bits), 'url': '#/board/%s' % date, 'tag': 'slate|%s' % date, 'quiet': True}
+
 def valid(sub):
     try:
         u = urllib.parse.urlparse(sub['endpoint']); host = u.hostname or ''
@@ -83,7 +102,8 @@ def send_one(sub, payload, key_dir, check=True):
     if check and not valid(sub): return 'failed'
     try:
         webpush(subscription_info={'endpoint': sub['endpoint'], 'keys': sub['keys']}, data=json.dumps(payload, ensure_ascii=False),
-                vapid_private_key=os.path.join(key_dir, KEY_FILE), vapid_claims={'sub': SITE}, ttl=180, headers={'Urgency': 'high'}, timeout=8)
+                vapid_private_key=os.path.join(key_dir, KEY_FILE), vapid_claims={'sub': SITE}, ttl=QUIET_TTL if payload.get('quiet') else 180,
+                headers={'Urgency': 'normal' if payload.get('quiet') else 'high'}, timeout=8)
         return 'sent'
     except WebPushException as e:
         code = getattr(getattr(e, 'response', None), 'status_code', None)
@@ -110,6 +130,12 @@ def wanted(row, policy=None):
     if row.get('side') != 'Over': return False
     if policy == 'tier': return bool(row.get('tier'))
     return policy == 'overs' or (row.get('dev') is not None and abs(row['dev']) >= STRONG_DEV)
+
+QUIET_TTL = 8 * 3600     # a summary can wait for a phone that is off; a signal cannot
+SLATE_TO = ('device-1',)  # whose phone gets the end-of-slate summary: the owner's. An empty tuple means every phone
+def send_slate(payload, key_dir):
+    """The end-of-slate summary, to the phones named in SLATE_TO."""
+    return send_all(payload, key_dir, [s for s in subscribers() if not SLATE_TO or s.get('id') in SLATE_TO])
 
 def send_signals(rows, key_dir):
     """What the recorder calls with the signals it has just published: the ones wanted() passes are sent, in order,

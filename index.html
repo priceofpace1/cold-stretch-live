@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=58">
+<link rel="stylesheet" href="css/app.css?v=59">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -398,9 +398,18 @@
         <div><dt>Units, 1 risked per signal</dt><dd id="n-units">–</dd></div>
       </dl>
       <p class="note" id="n-strong" hidden></p>
-      <h2 class="sums-h" id="all-h">Every rule since November 19</h2>
     </div>
-    <dl class="sums">
+    <section id="moves-block" aria-labelledby="moves-h" hidden>
+      <h2 class="sums-h" id="moves-h">Did the line agree?</h2>
+      <dl class="sums">
+        <div><dt>Average move, 10 minutes after a signal</dt><dd id="m-avg">–</dd></div>
+        <div><dt>Line rose, line fell</dt><dd id="m-up">–</dd></div>
+        <div><dt>From the line a minute later</dt><dd id="m-late">–</dd></div>
+      </dl>
+      <p class="note" id="m-note"></p>
+    </section>
+    <h2 class="sums-h" id="all-h">Every rule since November 19</h2>
+    <dl class="sums" id="all-sums">
       <div><dt>Won–lost, scored live</dt><dd id="r-all">–</dd></div>
       <div><dt>Units, 1 risked per signal</dt><dd id="r-units">–</dd></div>
       <div><dt>Games ahead–behind</dt><dd id="r-games">–</dd></div>
@@ -574,7 +583,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=58"></script>
+<script type="module" src="js/app.js?v=59"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

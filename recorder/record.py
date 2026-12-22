@@ -309,6 +309,26 @@ def later_of(g, s, rows=None):
         out[str(wait)] = [r['ts'] - s['ts'], line, price, bool(price is not None and p >= break_even(price) + MARGIN)]
     return out
 
+MOVES_SINCE = '20261119'   # the first slate scored live
+MOVE_AT = (60, 600)         # seconds after a signal at which the sportsbook's own line is read again
+def move_of(g, s, kind, rows=None):
+    """Whether the sportsbook's own line came toward a signal: the line it fired at, then the line at the first reading 60
+    and 600 seconds later and no more than 90 seconds beyond each, None where none was read. It grades nothing. If signals
+    carry information the line should rise after an over, which takes far fewer signals to see than wins and losses do."""
+    rows = rolled(g) if rows is None else rows
+    at = [next((r['bt'] for r in rows if wait <= r['ts'] - s['ts'] <= wait + 90 and r['bt'] is not None), None) for wait in MOVE_AT]
+    return dict(id=s['id'], date=s['date'], ts=s['ts'], kind=kind, t=s['t'], line=s['line'], at60=at[0], at600=at[1])
+def moves_for(date, games, ledger, tier):
+    """move_of for the overs logged live on `date` (kind 'rule') and for that day's alerts (kind 'alert'), from its readings."""
+    out = []; seen = {}
+    for kind, rows in (('rule', ledger), ('alert', tier)):
+        for s in rows:
+            g = games.get(s['game'])
+            if s['date'] != date or s.get('mkt') != 'total' or s['side'] != 'Over' or s.get('fault') or not g or not g.get('pre'): continue
+            if g['id'] not in seen: seen[g['id']] = rolled(g)
+            out.append(move_of(g, s, kind, seen[g['id']]))
+    return out
+
 def alert_rows(g, yard):
     """The alert tier's signals for a game: the rule's own test at ALERT_DEV, overs on the game total. Each carries `worth`:
     for the line it fired at and the totals around it, the most the over is worth in cents, which is the model's chance
@@ -437,6 +457,24 @@ class Store:
         json.dump(sorted(ledger, key=lambda s: (s['date'], s['ts'])), open(ledger_path, 'w'), separators=(',', ':'))
         json.dump(sorted(index.values(), key=lambda d: d['date']), open(index_path, 'w'), separators=(',', ':'))
         tier.sort(key=lambda s: (s['date'], s['ts'])); json.dump(dict(test=alert_test(tier), rows=tier), open(tier_path, 'w'), separators=(',', ':'))
+        try: self.save_moves(ledger, tier)
+        except Exception as e: print('moves error', str(e)[:120], flush=True)   # a scorecard beside the record: it never holds up a save
+    def save_moves(self, ledger, tier):
+        """moves.json: how the line moved after each signal logged live. The slates in hand are read again each time; an
+        earlier one is read once, from its stored readings."""
+        path = os.path.join(self.out, 'moves.json')
+        try: old = json.load(open(path)); rows, done = old['rows'], set(old['slates'])
+        except Exception: rows, done = [], set()
+        for date in sorted({s['date'] for s in ledger if s['date'] >= MOVES_SINCE} | {d for d in self.days if d >= MOVES_SINCE}):
+            games = self.days.get(date)
+            if games is None:
+                if date in done: continue
+                try: gl = json.load(open(self.path(date)))['games']
+                except Exception: continue
+                games = {g['id']: g for g in gl}
+            rows = [r for r in rows if r['date'] != date] + moves_for(date, games, ledger, tier); done.add(date)
+        rows.sort(key=lambda r: (r['date'], r['ts'], r['kind']))
+        json.dump(dict(slates=sorted(done), rows=rows), open(path, 'w'), separators=(',', ':'))
 
 def migrate(out):
     """If the stored results were made under other rules, go through every stored slate again. Readings are never
@@ -568,6 +606,27 @@ def alert(rows, key_dir=None, wait=False, out=None):
         if wait: th.join(30)
     except Exception as e: print('alert error', str(e)[:120], flush=True)
 
+def slate_note(out, date, key_dir=None):
+    """One quiet summary to the owner's phone once a slate is over: what its signals did, and where the record and the alert
+    test stand. Sent once a slate (slates.json remembers), and only for a slate that logged a signal. Never raises."""
+    try:
+        path = os.path.join(out, 'slates.json')
+        try: told = json.load(open(path))
+        except Exception: told = {}
+        if date in told: return None
+        ledger = json.load(open(os.path.join(out, 'ledger.json')))
+        try: tier = json.load(open(os.path.join(out, 'tier.json')))
+        except Exception: tier = dict(test={}, rows=[])
+        if os.path.join(ROOT, 'push') not in sys.path: sys.path.insert(0, os.path.join(ROOT, 'push'))
+        import send
+        payload = send.slate_payload(date, ledger, tier)
+        if not payload: return None
+        t = send.send_slate(payload, key_dir or os.environ.get('PUSH_KEY_DIR') or os.path.join(ROOT, '.push'))
+        print('SLATE_NOTE', date, json.dumps(t), flush=True)
+        if t['sent'] or t['gone']: told[date] = dict(sent_at=int(time.time()), **t); json.dump(told, open(path, 'w'), separators=(',', ':'))
+        return payload
+    except Exception as e: print('slate note error', str(e)[:120], flush=True); return None
+
 def git(out, *args): return subprocess.run(['git', '-C', out] + list(args), capture_output=True, text=True)
 WATCHED = ('recorder', 'model.json', '.github/recorder-start')
 
@@ -632,6 +691,7 @@ def main():
             if superseded(): print('NEWER_RECORDER', flush=True); break
         time.sleep(max(1, (30 if n_in else 120) - (time.time() - t0)))
     store.save()
+    if finished: slate_note(a.out, slate_date())
     if a.push: push(a.out)
     print('SLATE_FINISHED' if finished else 'TIME_UP', flush=True)
 

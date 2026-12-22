@@ -2,16 +2,16 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=58';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=58';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=58';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=58';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=58';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=58';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=58';
-import { parsePrice, priceText, resultOf, loadBets, saveBets, putBet, dropBet, settleBets, betStats, betKey } from './bets.js?v=58';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF, nearer } from './words.js?v=58';
-import { cardModel, drawCard } from './card.js?v=58';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=59';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=59';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=59';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=59';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=59';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=59';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=59';
+import { parsePrice, priceText, resultOf, loadBets, saveBets, putBet, dropBet, settleBets, betStats, betKey } from './bets.js?v=59';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF, nearer, moveStats } from './words.js?v=59';
+import { cardModel, drawCard } from './card.js?v=59';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -43,7 +43,7 @@ const today = () => slateOf(Date.now());
 
 const S = {
   view: 'board', date: today(), sel: null, market: 'total', only: false, filter: 'all', sort: { key: 'near', dir: -1 }, sparkW: 150, cursor: -1, eqKey: null, rec: { rule: 'all', range: 'all' },
-  games: new Map(), recorded: new Map(), recordedAt: null, ledger: [], tier: null, index: [],
+  games: new Map(), recorded: new Map(), recordedAt: null, ledger: [], tier: null, moves: null, index: [],
   model: null, scoresAt: 0, error: null, polls: 0, busy: false, memo: new Map(), histKey: null, yardDay: null, ladder: [],
   mode: (() => { try { return localStorage.getItem('csl.mode') === 'trend' ? 'trend' : 'table'; } catch { return 'table'; } })(), // the table is the board; the charts are a second view of it
   allDone: false, allRows: false, allFeed: false, allLedger: false, allNext: false, // show every finished game's chart, every signal in the feed, the whole ledger, every game still to tip
@@ -163,6 +163,7 @@ async function loadRecorded() {
   } catch { S.recorded = new Map(); S.recordedAt = null; S.yardDay = null; }
   try { S.ledger = oversOnly(await getJSON(`${DATA}ledger.json?_=${minute}`, { retries: 0 })); S.ledgerOk = true; } catch { S.ledger = []; S.ledgerOk = false; }
   try { S.tier = await getJSON(`${DATA}tier.json?_=${minute}`, { retries: 0 }); } catch { /* keeps the last one read; before the first alert there is no file */ }
+  try { S.moves = await getJSON(`${DATA}moves.json?_=${minute}`, { retries: 0 }); } catch { /* keeps the last one read */ }
   try { S.index = await getJSON(`${DATA}index.json?_=${minute}`, { retries: 0 }); } catch { S.index = []; }
   try { S.ladder = oversLadder(await getJSON(`${DATA}ladder.json?_=${minute}`, { retries: 0 })); } catch { S.ladder = []; }
 }
@@ -735,6 +736,7 @@ function signalRow(g, s, withGame) {
   }
   if (s.fault) who.append(h('span', 'feed-now', 'Logged while the score feed was stalled. Not counted in the record.'));
   if (s.own) who.append(h('span', 'feed-now', ownNote(s)));
+  { const after = lineAfter(g, s); if (after) who.append(h('span', 'feed-sub', after)); }
   const cb = live && s.market === 'total' ? cbQuote(g, standing(g)) : null;
   if (cb && cb[s.side]) who.append(h('span', `feed-now cb-now${cb[s.side].edge >= (CB.cfg.margin || 0.05) ? ' is-on' : ''}`, quoteWords(s.side, cb[s.side])));
   const res = !open ? s.result : live && age < NEW_SEC ? 'New' : 'Open';
@@ -886,6 +888,25 @@ function renderMyBet(g) {
   if (mine) { const r = resultOf(mine); $('#bet-say').textContent = `You took over ${f1(mine.line)} at ${priceText(mine.price)}${r === 'Open' ? '' : `, ${r === 'Push' ? 'pushed' : r.toLowerCase()}`}.${betNote}`; } else {
     $('#bet-take').textContent = 'I took it'; $('#bet-say').textContent = `Over ${f1(d.line)}${d.odds == null ? '' : ` at ${priceText({ kind: 'odds', v: Math.round(d.odds) })}`}`;
   }
+}
+/**
+ * The second scorecard: whether the sportsbook's own line came toward the signals. The average move ten minutes on, with
+ * the range it could be by chance (two standard errors), and the same measured from the line a minute after the signal.
+ */
+function renderMoves() {
+  const x = moveStats((S.moves && S.moves.rows) || [], RULES.oversSince), one = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
+  $('#moves-block').hidden = !x;
+  if (!x) return;
+  $('#m-avg').textContent = `${one(x.all.avg)} pts`; $('#m-up').textContent = `${x.up}–${x.down}`; $('#m-late').textContent = x.late ? `${one(x.late.avg)} pts` : '–';
+  $('#m-note').textContent = `Since ${monthDay(RULES.oversSince)}, ${x.all.n} signals. A signal says the sportsbook’s total is too low; if that is right, the sportsbook’s own line should rise, whatever the final score does. The true average is likely between ${one(x.all.avg - 2 * x.all.se)} and ${one(x.all.avg + 2 * x.all.se)}. In games with almost no gap the line moved −0.1 over the same ten minutes (5,837 readings to December 20).${x.first && x.later ? ` First-half signals ${one(x.first.avg)}, later ones ${one(x.later.avg)}.` : ''} A line that rises is not a bet that wins.`;
+}
+/** Where the sportsbook's line stood ten minutes after a signal, as a sentence, from the readings in hand. */
+function lineAfter(g, s) {
+  if (s.market !== 'total' || s.side !== 'Over') return '';
+  const r = readingsOf(g).find((x) => x[0] - s.at >= 600 && x[0] - s.at <= 690);
+  if (!r) return '';
+  const d = r[4] - s.line;
+  return `Ten minutes later the line was ${f1(r[4])}, ${d === 0 ? 'unchanged' : `${f1(Math.abs(d))} ${d > 0 ? 'higher' : 'lower'}`}.`;
 }
 /** The reader's own record, beside what the same signals did as logged. */
 function renderBets() {
@@ -1318,7 +1339,8 @@ function renderRecord() {
     note.hidden = !t;
     if (t) note.textContent = `Alerts go out only when the gap reaches ${t.deviations} deviations and holds two minutes, about two a slate. That trigger was chosen on December 11 after seeing its results, so it is on test: ${t.graded} of its first ${t.of} alerts are graded${t.graded ? `, ${t.won} won and ${t.lost} lost, ${signed(t.units)} units` : ''}. ${t.paused ? 'They finished under break-even, so alerts are paused.' : `If the ${t.of} finish under break-even, alerts stop.`}`;
   }
-  document.querySelector('#view-record > .sums').hidden = !live.length;
+  $('#all-sums').hidden = !live.length; $('#all-h').hidden = !lead;
+  renderMoves();
   $('#r-all').textContent = tally(live);
   $('#r-units').textContent = settled.length ? signed(units) : '–';
   $('#r-units').className = settled.length && units > 0 ? 'is-over' : settled.length && units < 0 ? 'is-under' : '';
@@ -2300,7 +2322,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wi
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=58')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=59')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   takeAskFromHash();

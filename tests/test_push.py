@@ -8,6 +8,14 @@ ROW = dict(id='401923306|total|Under', date='20261129', game='401923306', matchu
            score='20-14', line=140.5, price=-120, priced='DraftKings', fair=137.6, dev=-2.42, chance=60, result='Pending')
 
 class Words(unittest.TestCase):
+    def test_the_slate_summary_goes_to_the_owner_alone_and_waits_for_a_phone_that_is_off(self):
+        got = []; subs, one = send.subscribers, send.send_all
+        send.subscribers = lambda *a, **k: [dict(id='device-1'), dict(id='device-2')]; send.send_all = lambda payload, key, phones=None: got.append([s['id'] for s in phones]) or {'sent': 1}
+        try: send.send_slate({'quiet': True}, 'K')
+        finally: send.subscribers, send.send_all = subs, one
+        self.assertEqual(got, [['device-1']]); self.assertGreater(send.QUIET_TTL, 3600)
+        self.assertIsNone(send.slate_payload('20261221', [], {}))
+
     def test_a_ledger_row_reads_as_an_alert_a_person_can_act_on(self):
         p = send.payload_of(ROW)
         self.assertEqual(p['title'], 'Under 140.5 at −120: Niagara at Maine')

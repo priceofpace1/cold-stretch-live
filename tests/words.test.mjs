@@ -125,3 +125,12 @@ test('the board lists the game closest to a signal first', async () => {
   ];
   assert.deepEqual([...games].sort(nearer).map((g) => g.id), ['signal', 'signal, since slipped', 'near the mark', 'small gap', 'wide spread, far out', 'level', 'book far above fair', 'no line']);
 });
+
+test('the line scorecard averages the move after each signal and says nothing on a handful', async () => {
+  const { moveStats } = await import('../js/words.js');
+  const row = (i, o = {}) => ({ id: `g${i}`, kind: 'rule', date: '20261201', ts: i, t: i % 2 ? 10 : 25, line: 140.5, at60: 141.5, at600: i % 4 ? 142.5 : 139.5, ...o });
+  assert.equal(moveStats(Array.from({ length: 19 }, (_, i) => row(i)), '20261125'), null);
+  const x = moveStats([...Array.from({ length: 40 }, (_, i) => row(i)), row(1, { kind: 'alert', at600: 200 }), row(2, { date: '20261120', at600: 200 }), row(3, { at600: null })], '20261125');
+  assert.equal(x.all.n, 40); assert.ok(Math.abs(x.all.avg - 1.25) < 1e-9); assert.deepEqual([x.up, x.down], [30, 10]); assert.ok(Math.abs(x.late.avg - 0.25) < 1e-9);
+  assert.equal(x.first.avg, 2); assert.equal(x.later.avg, 0.5); assert.ok(x.all.se > 0.15 && x.all.se < 0.25);
+});

@@ -154,3 +154,16 @@ export function nearer(a, b) {
   const group = (x) => (x.on ? 3 : x.dev == null ? 0 : x.callable && x.dev > 0 ? 2 : 1), v = (x) => (x.dev == null ? -99 : x.dev);
   return group(b) - group(a) || v(b) - v(a);
 }
+
+/**
+ * How the sportsbook's line moved after the overs logged since `since` (recorder/record.py move_of): the average ten
+ * minutes on and its standard error, how many rose and fell, the same from the line a minute after, and the two halves
+ * apart. null with fewer than 20 to go on.
+ */
+export function moveStats(rows, since) {
+  const R = rows.filter((r) => r.kind === 'rule' && r.date >= since && r.at600 != null);
+  const mean = (v) => { const n = v.length, avg = v.reduce((a, b) => a + b, 0) / n; return { n, avg, se: Math.sqrt(v.reduce((a, b) => a + (b - avg) ** 2, 0) / (n - 1) / n) }; };
+  if (R.length < 20) return null;
+  const d = R.map((r) => r.at600 - r.line), late = R.filter((r) => r.at60 != null).map((r) => r.at600 - r.at60), a = R.filter((r) => r.t < 20).map((r) => r.at600 - r.line), b = R.filter((r) => r.t >= 20).map((r) => r.at600 - r.line);
+  return { all: mean(d), up: d.filter((x) => x > 0).length, down: d.filter((x) => x < 0).length, late: late.length > 1 ? mean(late) : null, first: a.length >= 10 ? mean(a) : null, later: b.length >= 10 ? mean(b) : null };
+}
