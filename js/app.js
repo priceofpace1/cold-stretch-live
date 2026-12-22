@@ -2,15 +2,15 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=55';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=55';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=55';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=55';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=55';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=55';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=55';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF } from './words.js?v=55';
-import { cardModel, drawCard } from './card.js?v=55';
+import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=56';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=56';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=56';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=56';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=56';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=56';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=56';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF, nearer } from './words.js?v=56';
+import { cardModel, drawCard } from './card.js?v=56';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -419,7 +419,7 @@ function standingOf(g, st, dev, on, path) {
   if (g.state === 'post') {
     const sig = signalsOf(g).filter((x) => x.market === 'total' && !x.fault), last = sig[sig.length - 1];
     if (last) return { text: `${last.side} ${f1(last.line)}, ${last.result === 'Pending' ? 'open' : last.result.toLowerCase()}${sig.length > 1 ? `, ${sig.length} signals` : ''}`, cls: 'is-called', frac: null };
-    const peak = path.reduce((m, p) => (Math.abs(p.avg) > Math.abs(m) ? p.avg : m), 0);
+    const peak = path.reduce((m, p) => Math.max(m, p.avg), -Infinity); // the over side only: how close it came to a signal
     return { text: path.length ? `Peak ${signed(peak)}, no signal` : text, cls: '', frac: null };
   }
   if (on) { const sig = signalsOf(g).find((x) => x.market === 'total' && onNow(g, x)); return { text: `Signal: ${sig.side.toLowerCase()} ${f1(signalNow(sig, nowRow(g)).line)}`, cls: 'is-called', frac: 1 }; }
@@ -469,7 +469,17 @@ const QUOTE_LIVE_MS = 45000;
 const HIST_FROM = 300; // readings on today's slate before its distribution is drawn
 const PHONE_ROWS = 10; // games listed on a phone before "Show all"
 
-const heat = (g) => { const st = standing(g); if (!st) return -1; const big = Math.abs(devNow(g) || 0); return (signalOn(g) ? 1000 : 0) + (st.best ? st.best.weight * 100 : 0) + (st.eligible ? 50 : 0) + big; };
+/**
+ * The board's order: closest to a signal first. A standing signal leads; then the games a signal could still fire in with
+ * the book below fair; then every other game being measured (outside the window, a wide spread, or the book above fair,
+ * which is never called); then games with no line. Within each group the higher deviation comes first. Deviations keep
+ * their sign: overs only, so a book two deviations above fair is as far from a signal as a game can be.
+ */
+function nearnessOf(g) {
+  const dev = devNow(g), st = standing(g);
+  return { on: signalOn(g), callable: !!(st && st.fresh && st.eligible && !st.stalled), dev };
+}
+const byNearness = (list) => list.map((g) => ({ g, n: nearnessOf(g) })).sort((a, b) => nearer(a.n, b.n)).map((x) => x.g);
 
 /** Which games each filter keeps. Eligible: a signal could fire there now, or could have on a finished slate. Signals: one was logged. */
 const FILTERS = {
@@ -478,12 +488,12 @@ const FILTERS = {
   signals: (g) => signalsOf(g).some((x) => x.market === 'total' && !x.fault),
 };
 
-/** The rows of the board, in order: live games with a line by how much is going on, then finished games whose line was recorded. */
+/** The rows of the board, in order: live games with a line, closest to a signal first, then finished games whose line was recorded. */
 function standGames() {
   const all = [...S.games.values()];
-  const live = all.filter((g) => g.state === 'in' && preOf(g)).sort((a, b) => heat(b) - heat(a));
-  // Finished games: the ones that fired a signal first, then by how far the average ever got.
-  const peak = (g) => Math.max(0, ...series(g).filter((p) => !p.off && p.avg != null).map((p) => Math.abs(p.avg)));
+  const live = byNearness(all.filter((g) => g.state === 'in' && preOf(g)));
+  // Finished games: the ones that fired a signal first, then by how far below fair the book ever got.
+  const peak = (g) => Math.max(-9, ...series(g).filter((p) => !p.off && p.avg != null).map((p) => p.avg));
   const done = all.filter((g) => g.state === 'post' && series(g).length).sort((a, b) => signalsOf(b).length - signalsOf(a).length || peak(b) - peak(a));
   return live.concat(done);
 }
@@ -492,7 +502,7 @@ const SORTS = {
   game: (g) => g.away.name.toLowerCase(), clock: (g) => (g.state === 'in' ? g.minute : null),
   pre: (g) => { const p = preOf(g); return p ? p[0] : null; }, pace: (g) => { const p = preOf(g), x = paceOf(g); return p && x != null ? x - p[0] : null; },
   book: (g) => { const s = series(g); return s.length ? s[s.length - 1].book : null; }, fair: (g) => { const s = series(g); return s.length ? s[s.length - 1].fair : null; },
-  gap: (g) => { const s = series(g); return s.length ? s[s.length - 1].gap : null; }, dev: (g) => { const d = devNow(g); return d == null ? null : Math.abs(d); },
+  gap: (g) => { const s = series(g); return s.length ? s[s.length - 1].gap : null; }, dev: (g) => devNow(g),
   held: (g) => { const r = standRun(g, devNow(g)); return r ? r.sec : null; },
 };
 function boardRows() {
@@ -991,7 +1001,7 @@ function renderBoard() {
     S.sparkW = trendHead && trendHead.clientWidth > 60 ? trendHead.clientWidth : window.innerWidth <= 860 ? 104 : 150;
     // On a phone a slate is many screens of cards. The list is already in order of closeness to a signal, so it shows
     // every game with a signal or near one and enough others to make ten, and the rest on request.
-    const narrow = window.innerWidth <= 860, matters = (g) => signalOn(g) || signalsOf(g).some((x) => !x.own) || (g.state === 'in' && Math.abs(devNow(g) || 0) >= RULES.buyDev / 2);
+    const narrow = window.innerWidth <= 860, matters = (g) => signalOn(g) || signalsOf(g).some((x) => !x.own) || (g.state === 'in' && (devNow(g) || 0) >= RULES.buyDev / 2);
     const keep = narrow && !S.allRows && S.sort.key === 'near' ? Math.max(PHONE_ROWS, rows.filter(matters).length) : rows.length;
     $('#stand-rows').replaceChildren(...rows.slice(0, keep).map(standRow));
     $('#more-rows').hidden = keep >= rows.length; $('#more-rows').textContent = `Show all ${rows.length} games`;
@@ -2224,7 +2234,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wi
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=55')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=56')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   takeAskFromHash();

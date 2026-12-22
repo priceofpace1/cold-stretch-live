@@ -143,3 +143,14 @@ export function ruleLine(d) {
   if (d.before) return `From before the record began, and judged afterwards under the rule now in force: ${said}`;
   return `${d.current ? `Signal rule since ${d.since}` : `Signal rule on this slate (since ${d.since})`}: ${said}`;
 }
+
+/**
+ * The board's order, for sort(): closest to a signal first. `on`: a signal stands. `callable`: a signal could fire there
+ * now. `dev`: the three-minute average gap in deviations with its sign, null where there is no line. A standing signal
+ * leads, then callable games with the book below fair, then every other measured game, then games with no line; the higher
+ * deviation comes first within each.
+ */
+export function nearer(a, b) {
+  const group = (x) => (x.on ? 3 : x.dev == null ? 0 : x.callable && x.dev > 0 ? 2 : 1), v = (x) => (x.dev == null ? -99 : x.dev);
+  return group(b) - group(a) || v(b) - v(a);
+}

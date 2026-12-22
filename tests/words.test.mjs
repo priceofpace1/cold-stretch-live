@@ -114,3 +114,14 @@ test('the rule is said in one line, for the rule of the slate in view', async ()
   assert.match(ruleLine({ version: now.version, since: 'Nov 25', before: true }), /^From before the record began, and judged afterwards under the rule now in force: overs only, three-minute average gap of 2 deviations, held 2 minutes/);
   assert.equal(ruleLine({ version: 'nope' }), '');
 });
+
+test('the board lists the game closest to a signal first', async () => {
+  const { nearer } = await import('../js/words.js');
+  const games = [
+    { id: 'book far above fair', callable: true, dev: -3.1 }, { id: 'no line', callable: false, dev: null },
+    { id: 'wide spread, far out', callable: false, dev: 2.9 }, { id: 'near the mark', callable: true, dev: 1.8 },
+    { id: 'signal, since slipped', on: true, callable: true, dev: 1.2 }, { id: 'level', callable: true, dev: 0 },
+    { id: 'signal', on: true, callable: true, dev: 2.4 }, { id: 'small gap', callable: true, dev: 0.3 },
+  ];
+  assert.deepEqual([...games].sort(nearer).map((g) => g.id), ['signal', 'signal, since slipped', 'near the mark', 'small gap', 'wide spread, far out', 'level', 'book far above fair', 'no line']);
+});
