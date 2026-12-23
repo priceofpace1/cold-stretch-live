@@ -129,6 +129,23 @@ export function stalledAt(run, ts, t, pts) {
   return ts - run.ts >= RULES.stallSec || pts - run.pts >= RULES.stallPts || (run.lo != null && run.hi - run.lo >= RULES.stallLine) || (!run.seen && ts > run.ts);
 }
 
+/**
+ * The deviation to show and order the board by at `nowSec`, from a game's tracked rows: the three-minute average once
+ * there is one. A page just opened has only the recorder's last average, minutes old, until three minutes of its own
+ * readings are in; until then this is the mean of that average, counted as one reading, and the page's readings since.
+ * For display and order only: a signal needs the full average.
+ */
+export function shownDev(rows, nowSec, oldSec = 600) {
+  const last = rows[rows.length - 1], dev = (r) => r.markets.total;
+  if (!last) return null;
+  if (dev(last).avgDev != null && nowSec - last.ts <= RULES.windowSec) return dev(last).avgDev;
+  let i = rows.length - 1; while (i >= 0 && dev(rows[i]).avgDev == null) i -= 1;
+  const old = i >= 0 && nowSec - rows[i].ts <= oldSec ? dev(rows[i]).avgDev : null;
+  const own = last.stalled ? [] : rows.slice(i + 1).filter((r) => !r.stalled && nowSec - r.ts <= RULES.windowSec && dev(r).dev != null).map((r) => dev(r).dev);
+  const all = old == null ? own : [old, ...own];
+  return all.length ? all.reduce((a, b) => a + b, 0) / all.length : null;
+}
+
 /** Elapsed game minutes (0-40) from ESPN's period and "MM:SS" clock. Overtime clamps to 40. */
 export function elapsed(period, clock) {
   const m = /^(\d+):(\d+(?:\.\d+)?)$/.exec(clock || '');

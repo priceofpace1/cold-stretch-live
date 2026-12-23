@@ -145,13 +145,15 @@ export function ruleLine(d) {
 }
 
 /**
- * The board's order, for sort(): closest to a signal first. `on`: a signal stands. `callable`: a signal could fire there
- * now. `dev`: the three-minute average gap in deviations with its sign, null where there is no line. A standing signal
- * leads, then callable games with the book below fair, then every other measured game, then games with no line; the higher
- * deviation comes first within each.
+ * The two halves of the live board. `on`: a signal stands. `callable`: the game is inside the rule's window, spread and
+ * lead. `dev`: the three-minute average gap in deviations with its sign, null where there is no line. A game that can
+ * signal is one whose signal stands, or that is callable and measured; every other live game cannot right now.
  */
+export const canSignal = (x) => !!(x.on || (x.callable && x.dev != null));
+
+/** The board's order, for sort(): standing signals, then games that can signal, then those that cannot, each from the highest deviation down; games with no line last. */
 export function nearer(a, b) {
-  const group = (x) => (x.on ? 3 : x.dev == null ? 0 : x.callable && x.dev > 0 ? 2 : 1), v = (x) => (x.dev == null ? -99 : x.dev);
+  const group = (x) => (x.on ? 3 : canSignal(x) ? 2 : x.dev != null ? 1 : 0), v = (x) => (x.dev == null ? -99 : x.dev);
   return group(b) - group(a) || v(b) - v(a);
 }
 

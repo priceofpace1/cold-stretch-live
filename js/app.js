@@ -2,16 +2,16 @@
 // Every local file is requested with the same ?v= release number, so a browser or CDN can never pair one release's
 // page with another's scripts. Bump it everywhere on release; tests/release.test.mjs fails if the numbers disagree.
 
-import { createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=59';
-import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=59';
-import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=59';
-import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=59';
-import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=59';
-import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=59';
-import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=59';
-import { parsePrice, priceText, resultOf, loadBets, saveBets, putBet, dropBet, settleBets, betStats, betKey } from './bets.js?v=59';
-import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF, nearer, moveStats } from './words.js?v=59';
-import { cardModel, drawCard } from './card.js?v=59';
+import { shownDev, createModel, RULES, RULE_HISTORY, clockLabel, isClockGlitch, gapStats, signalNow, lastedSec, recordOf } from './model.js?v=60';
+import { urls, getJSON, parseEvent, parseOdds, parseSummary } from './espn.js?v=60';
+import { SOUNDS, WIN_SOUND, LOSS_SOUND, loadPrefs, savePrefs, fresh, settledSince, audio, audioReady, play, buzz, canNotify, notifyState, askNotify, worker, notify, keepAwake, canStayAwake, pushState, pushOn, pushOff, isIOS, isInstalled } from './alerts.js?v=60';
+import { rangePlot, histogram, trendPanel, gameChart, recordChart, sparkline, fmt } from './charts.js?v=60';
+import { SITE, dataBase, safeLink, safeMail, coinbaseOn } from './site.js?v=60';
+import { admit, findCode, normalize, remember, remembered, validEmail, requestAccess, enrol, hashCode, newCode, findGrant, approve, readTicket } from './access.js?v=60';
+import { fetchTotals, fetchTitles, matchGame, priceLadder, bestOn, nearest, entryOf, quoteWords, fmtC } from './coinbase.js?v=60';
+import { parsePrice, priceText, resultOf, loadBets, saveBets, putBet, dropBet, settleBets, betStats, betKey } from './bets.js?v=60';
+import { boardWords, signalWords, agoWords, lastedWords, watchWords, betWords, ruleLine, RULE_BRIEF, nearer, canSignal, moveStats } from './words.js?v=60';
+import { cardModel, drawCard } from './card.js?v=60';
 
 const { f1, signed } = fmt;
 const $ = (s) => document.querySelector(s);
@@ -398,12 +398,10 @@ function teamLine(t, other, played) {
   return row;
 }
 
-/** The three-minute average on the newest reading that has one. A page just opened has the recorder's readings, a few minutes behind, until it has three minutes of its own; a reading more than ten minutes old is not offered as now. */
+/** The deviation a game stands at: the three-minute average, or while a page just opened is still gathering one, the settling figure from shownDev. On a finished game, the last average. */
 function devNow(g) {
   if (g.state !== 'in') { const s = series(g); for (let i = s.length - 1; i >= 0; i -= 1) if (s[i].avg != null) return s[i].avg; return null; }
-  const track = tracked(g), nowSec = Date.now() / 1000;
-  for (let i = track.length - 1; i >= 0 && nowSec - track[i].ts <= WATCH_OLD_SEC; i -= 1) { const d = track[i].markets.total.avgDev; if (d != null) return d; }
-  return null;
+  return shownDev(tracked(g), Date.now() / 1000, WATCH_OLD_SEC);
 }
 /** A game's side of fair right now, and how long its gap has stood past the mark: the run, or null. */
 const standRun = (g, dev) => (g.state === 'in' && dev != null ? runOf(g, dev > 0 ? 'Over' : 'Under') : null);
@@ -431,6 +429,7 @@ function standingOf(g, st, dev, on, path) {
   const run = standRun(g, dev), side = 'over', need = HOLD_SEC - HOLD_SLACK;
   if (run && run.sec < need) return { text: `Past the mark, held ${clockOf(run.sec)} of ${clockOf(HOLD_SEC)}`, cls: 'is-live is-hot', frac: run.sec / HOLD_SEC };
   if (run) return { text: `Past the mark ${clockOf(run.sec)}`, cls: 'is-live is-hot', frac: 1 };
+  if (dev >= RULES.buyDev) return { text: 'At the mark, measuring', cls: 'is-live is-hot', frac: null }; // the page has not yet been open long enough for the full average
   const short = Math.max(0, RULES.buyDev - Math.abs(dev));
   return { text: `${short.toFixed(1)} from the mark`, cls: `is-live${Math.abs(dev) >= RULES.leanDev ? ' is-hot' : ''}`, frac: Math.min(1, Math.abs(dev) / RULES.buyDev) };
 }
@@ -472,14 +471,25 @@ const HIST_FROM = 300; // readings on today's slate before its distribution is d
 const PHONE_ROWS = 10; // games listed on a phone before "Show all"
 
 /**
- * The board's order: closest to a signal first. A standing signal leads; then the games a signal could still fire in with
- * the book below fair; then every other game being measured (outside the window, a wide spread, or the book above fair,
- * which is never called); then games with no line. Within each group the higher deviation comes first. Deviations keep
- * their sign: overs only, so a book two deviations above fair is as far from a signal as a game can be.
+ * The board's order: closest to a signal first. A standing signal leads; then the games a signal can fire in; then the
+ * ones it cannot (outside the window, a wide spread or lead); each from the highest deviation down, under
+ * its own heading. Deviations keep their sign: overs only, so a book two deviations above fair is as far from a signal as
+ * a game can be. A paused line or score feed is a matter of a minute or
+ * two and the row says so; the game keeps its place, or the one closest to a signal would drop to the bottom and back.
  */
 function nearnessOf(g) {
-  const dev = devNow(g), st = standing(g);
-  return { on: signalOn(g), callable: !!(st && st.fresh && st.eligible && !st.stalled), dev };
+  const st = standing(g);
+  return { on: signalOn(g), callable: !!(st && st.eligible), dev: devNow(g) };
+}
+/** The heading a row belongs under. */
+const HEADS = { can: 'Eligible, closest to a signal first', cannot: 'Not eligible, highest deviation first', done: 'Finished, signals first' };
+const headOf = (g) => (g.state !== 'in' ? 'done' : canSignal(nearnessOf(g)) ? 'can' : 'cannot');
+/** Rows with a heading where one group ends and the next begins. Only in the board's own order, and only when live games are listed. */
+function withHeads(rows, els) {
+  if (S.sort.key !== 'near' || !rows.some((g) => g.state === 'in')) return els;
+  const out = []; let last = null;
+  els.forEach((el, i) => { const k = headOf(rows[i]); if (k !== last) out.push(h('h3', 'stand-group', HEADS[k])); last = k; out.push(el); });
+  return out;
 }
 const byNearness = (list) => list.map((g) => ({ g, n: nearnessOf(g) })).sort((a, b) => nearer(a.n, b.n)).map((x) => x.g);
 
@@ -1062,7 +1072,7 @@ function renderBoard() {
   renderWatch(all);
   if (trend) {
     const cards = shown.map(trendCard);
-    $('#wall').replaceChildren(...cards.map((c) => c[0]));
+    $('#wall').replaceChildren(...withHeads(shown, cards.map((c) => c[0])));
     for (const c of cards) c[1]();
     $('#stand-rows').replaceChildren();
   } else {
@@ -1072,7 +1082,7 @@ function renderBoard() {
     // every game with a signal or near one and enough others to make ten, and the rest on request.
     const narrow = window.innerWidth <= 860, matters = (g) => signalOn(g) || signalsOf(g).some((x) => !x.own) || (g.state === 'in' && (devNow(g) || 0) >= RULES.buyDev / 2);
     const keep = narrow && !S.allRows && S.sort.key === 'near' ? Math.max(PHONE_ROWS, rows.filter(matters).length) : rows.length;
-    $('#stand-rows').replaceChildren(...rows.slice(0, keep).map(standRow));
+    $('#stand-rows').replaceChildren(...withHeads(rows, rows.slice(0, keep).map(standRow)));
     $('#more-rows').hidden = keep >= rows.length; $('#more-rows').textContent = `Show all ${rows.length} games`;
     $('#wall').replaceChildren();
   }
@@ -2322,7 +2332,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wi
   if (!door.in) await showGate(door);
   if (myCode()) keepCookie(myCode());
   document.documentElement.classList.remove('gated'); $('#gate').hidden = true;
-  try { S.model = createModel(await getJSON('model.json?v=59')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
+  try { S.model = createModel(await getJSON('model.json?v=60')); } catch { $('#pulse').textContent = 'Could not load the model file.'; return; }
   window.cslBooted = true;
   setupSite();
   takeAskFromHash();

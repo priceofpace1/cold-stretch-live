@@ -116,14 +116,16 @@ test('the rule is said in one line, for the rule of the slate in view', async ()
 });
 
 test('the board lists the game closest to a signal first', async () => {
-  const { nearer } = await import('../js/words.js');
+  const { nearer, canSignal } = await import('../js/words.js');
   const games = [
     { id: 'book far above fair', callable: true, dev: -3.1 }, { id: 'no line', callable: false, dev: null },
     { id: 'wide spread, far out', callable: false, dev: 2.9 }, { id: 'near the mark', callable: true, dev: 1.8 },
     { id: 'signal, since slipped', on: true, callable: true, dev: 1.2 }, { id: 'level', callable: true, dev: 0 },
     { id: 'signal', on: true, callable: true, dev: 2.4 }, { id: 'small gap', callable: true, dev: 0.3 },
   ];
-  assert.deepEqual([...games].sort(nearer).map((g) => g.id), ['signal', 'signal, since slipped', 'near the mark', 'small gap', 'wide spread, far out', 'level', 'book far above fair', 'no line']);
+  assert.deepEqual([...games].sort(nearer).map((g) => g.id), ['signal', 'signal, since slipped', 'near the mark', 'small gap', 'level', 'book far above fair', 'wide spread, far out', 'no line']);
+  // under each heading the deviation only ever falls, so the order can be read straight off the column
+  for (const half of [games.filter((g) => canSignal(g) && !g.on), games.filter((g) => !canSignal(g) && g.dev != null)]) { const d = half.sort(nearer).map((g) => g.dev); assert.deepEqual(d, [...d].sort((a, b) => b - a)); }
 });
 
 test('the line scorecard averages the move after each signal and says nothing on a handful', async () => {

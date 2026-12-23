@@ -23,7 +23,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=59">
+<link rel="stylesheet" href="css/app.css?v=60">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -247,7 +247,7 @@
         <p class="gloss"><span><i class="k-line"></i>Three-minute average</span><span><i class="k-thin"></i>Each reading</span><span><i class="k-band"></i>Within 2 deviations: no trade</span><span><i class="k-low"></i>Book low: over side</span><span><i class="k-high"></i>Book high: no call</span><span><i class="k-off"></i>Lopsided game: signals off</span></p>
       </div>
       <p class="note" id="table-key" hidden><span class="q"></span>live quote&emsp;<span class="q d"></span>quote more than 45 seconds old</p>
-      <details class="fold" id="table-how" hidden><summary>How to read this table</summary><p class="note"><span class="key-wide">Sorted by closeness to a signal: standing signals, then the highest deviation in games a signal can still fire in, then the rest. A column heading sorts by that column. Trend: the three-minute average of fair minus sportsbook since the tip, in deviations, with the rule’s mark dotted on both sides. Upright line: a signal logged. Dot: where it stands now. Bar: its range. At pace: where the total lands if scoring keeps the rate it has had so far, from minute 4.</span><span class="key-narrow">Sorted by closeness to a signal: standing signals, then the highest deviation in games a signal can still fire in, then the rest. Each line is the gap since the tip; the dotted lines are the rule’s mark. At pace: the total if scoring keeps its rate so far.</span></p></details>
+      <details class="fold" id="table-how" hidden><summary>How to read this table</summary><p class="note"><span class="key-wide">Closest to a signal first: standing signals, then eligible games, then games outside the rule’s minutes, spread or lead, each from the highest deviation down. In the first three minutes after the page opens, Dev is still settling. A column heading sorts by that column. Trend: the three-minute average of fair minus sportsbook since the tip, in deviations, with the rule’s mark dotted on both sides. Upright line: a signal logged. Dot: where it stands now. Bar: its range. At pace: where the total lands if scoring keeps the rate it has had so far, from minute 4.</span><span class="key-narrow">Closest to a signal first: standing signals, then eligible games, then games outside the rule’s minutes, spread or lead, each from the highest deviation down. In the first three minutes after the page opens, Dev is still settling. Each line is the gap since the tip; the dotted lines are the rule’s mark. At pace: the total if scoring keeps its rate so far.</span></p></details>
       <div class="wall" id="wall" hidden></div>
       <p><button type="button" class="key" id="more-games" hidden></button></p>
       <div class="panel stand" id="stand" hidden>
@@ -583,7 +583,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=59"></script>
+<script type="module" src="js/app.js?v=60"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

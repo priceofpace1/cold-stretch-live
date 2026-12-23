@@ -307,3 +307,15 @@ test('the cents ladder is the chance less the margin, and matches the recorder',
   assert.ok(model.worth(m, 139.5) > model.worth(m, 141.5), 'a lower total is worth more');
   assert.equal(model.worth({ fair: null, sd: 9 }, 140.5), null);
 });
+
+test('a page just opened orders by its own readings, not only by the recorder\'s last average', async () => {
+  const { shownDev } = await import('../js/model.js');
+  const row = (ts, dev, avgDev, stalled) => ({ ts, stalled: !!stalled, markets: { total: { dev, avgDev } } });
+  assert.equal(shownDev([], 1000), null);
+  assert.equal(shownDev([row(900, 0.4, 1.1), row(980, 3, 1.5)], 1000), 1.5); // the full average, whatever the last reading says
+  assert.equal(shownDev([row(700, 1, 1.0), row(990, 0, undefined)], 1000), 0.5); // the old average counts as one reading
+  assert.equal(shownDev([row(700, 1, 1.0), row(930, 0, null), row(960, -0.5, null), row(990, -0.5, null)], 1000), 0);
+  assert.equal(shownDev([row(100, 1, 1.0), row(990, -2, null)], 1000), -2); // too old to count at all
+  assert.equal(shownDev([row(700, 1, 1.0), row(990, 4, null, true)], 1000), 1.0); // a stalled score says nothing
+  assert.equal(shownDev([row(100, 1, 1.0)], 1000), null);
+});
