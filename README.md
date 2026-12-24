@@ -28,11 +28,12 @@ There is no server. The page reads ESPN directly; the only stored data is what t
 | `index.html`, `css/app.css` | The page. |
 | `js/model.js` | The model and the signal rules. Pure functions, shared with the tests. |
 | `js/espn.js` | Fetching and parsing ESPN's feeds. |
-| `js/charts.js` | The trend panels, the range plot, the histogram and the two-pane game chart. |
+| `js/charts.js` | The market chart, the record chart and the small trend in each row. |
+| `js/words.js` | What the pages say, and the figures worked out for them. Pure functions, tested. |
 | `js/app.js` | State, polling, routing and rendering. |
 | `model.json` | Coefficients by game minute, and the distribution used for chances. |
 | `recorder/record.py` | The recorder. Standard library only. |
-| `fonts/`, `vendor/` | IBM Plex Sans, Newsreader and d3, served from this site. No third-party requests except ESPN and the recorded data. |
+| `fonts/`, `vendor/` | Geist, Geist Mono and d3, served from this site. No third-party requests except ESPN and the recorded data. |
 | `tests/` | Model parity between JavaScript and Python, parsers against real ESPN responses, recorder behaviour, palette contrast. |
 
 ## The fair number
@@ -94,20 +95,21 @@ Fees are Kalshi's published taker fee (7% of p × (1 − p), rounded up to the c
 
 ## Design
 
-Two colours carry meaning and nothing else does. Orange is the sportsbook's number, blue is the fair number.
+Deep midnight navy, slate for the market, one muted emerald for the model and for anything to act on, a restrained red for a result against. Nothing else has a colour, and no colour is used in a block.
 
-- **Colour.** Orange against blue stays far apart for red-green colour blindness, where red against green nearly collapses. Every text colour clears 4.5 to 1 against every surface, and body text clears 7 to 1. `tests/tokens.test.mjs` checks all of it against `css/app.css`, so a colour change that breaks legibility fails the build.
-- **Type.** IBM Plex Sans for text and figures: its numerals are tabular by default, so columns align without a feature flag, and its width axis tightens number rows on a phone. Newsreader for headlines, with its optical-size axis so large sizes get the display cut.
-- **Marks.** The book is always a stepped line (a posted number that jumps), fair is always a continuous one, so the two read apart without colour.
+- **Colour.** The market and the model are told apart by the kind of line as well as by hue: the market is stepped (a posted number that jumps), the model runs from reading to reading, and each carries its figure at the right edge. Every text colour clears 4.5 to 1 against every surface. `tests/tokens.test.mjs` checks it against `css/app.css`, so a colour change that breaks legibility fails the build.
+- **Type.** Geist for words, Geist Mono for figures, both cut down to the characters the site uses.
+- **One market in view.** The Overview and a game's own page show the same panel (`renderPanel` in `js/app.js`): the chart, what to do, the rule's six tests, and the record. The Overview follows the game closest to a signal unless the reader has picked another.
 
 ## Keys
 
 | Where | Key | Does |
 | --- | --- | --- |
-| Board | `j` / `k` | Move down / up |
-| Board | `Enter` | Open the game |
-| Board | `[` / `]` / `t` | Previous day / next day / today |
-| Board | `s` | Signals only |
+| Overview | `j` / `k` | Show the next / previous market |
+| Markets | `j` / `k` | Move down / up |
+| Markets | `Enter` | Open the game |
+| Markets | `[` / `]` / `t` | Previous day / next day / today |
+| Markets | `s` | Signals only |
 | Game | `1` / `2` / `3` | Game total / away team / home team |
 | Game | `Esc` | Back to the board |
 

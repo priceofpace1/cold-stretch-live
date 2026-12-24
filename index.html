@@ -5,25 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Price of Pace</title>
 <meta name="description" content="Live college basketball totals: the sportsbook's live line set against a fair final-score estimate for every game, with the record kept.">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#0B1220">
+<meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://priceofpace.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="The Price of Pace">
 <meta property="og:title" content="The Price of Pace">
 <meta property="og:description" content="Compare college basketball live totals with our model. Inspect the original odds, model estimate and result for each graded over.">
 <meta property="og:url" content="https://priceofpace.com/">
-<meta property="og:image" content="https://priceofpace.com/og-mark.png">
+<meta property="og:image" content="https://priceofpace.com/og-mark.png?v=61">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Price of Pace">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Cpath d='M6.5 23h8.5V12.5h10.5' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230B1220'/%3E%3Cpath d='M5 21.5h10.5v-12H27' fill='none' stroke='%234DB892' stroke-width='3.6'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
-<link rel="preload" href="fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/inria-serif-300.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=60">
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/geist-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/app.css?v=61">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -71,7 +72,7 @@
         <label id="gate-filter">Rule period <select id="gate-period" disabled><option value="">All periods</option></select></label>
       </div>
       <dl class="gate-figs" id="gate-figs" aria-busy="true">
-        <div><dt>Wins–losses</dt><dd id="gate-rec">–</dd></div>
+        <div><dt>Record</dt><dd id="gate-rec">–</dd></div>
         <div><dt>Win rate</dt><dd id="gate-rate">–</dd></div>
         <div><dt>Net units</dt><dd id="gate-units">–</dd></div>
         <div><dt>Graded</dt><dd id="gate-n">–</dd></div>
@@ -85,7 +86,7 @@
           <div>
             <h3>Cumulative net units</h3>
             <div id="gate-plot" class="chart"></div>
-            <p class="gate-note">One unit risked per decision. Solid vertical lines mark rule changes. Select a point to inspect a signal.</p>
+            <p class="gate-note">One unit risked per decision. Dotted lines mark rule changes. Select a point to inspect a signal.</p>
           </div>
           <div class="gate-sample">
             <div class="gate-bar">
@@ -118,39 +119,23 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="mast">
-  <div class="wrap mast-in">
-    <div>
-      <a class="wordmark" id="wordmark" href="#/board">The Price of Pace</a>
-      <p class="tagline" id="tagline">College basketball live totals, measured against a fair number</p>
-    </div>
-    <p class="pulse" id="pulse" role="status" aria-live="polite">Loading</p>
-  </div>
-  <div class="nav-rule">
-    <nav class="wrap nav" aria-label="Views">
-      <button type="button" data-view="board" aria-current="page">Board</button>
-      <button type="button" data-view="game">Game</button>
-      <button type="button" data-view="record">Record</button>
-      <button type="button" data-view="about">Method</button>
+  <div class="mast-in">
+    <a class="wordmark" id="wordmark" href="#/board">Price of Pace</a>
+    <nav class="nav" aria-label="Sections">
+      <button type="button" data-view="board" aria-current="page">Overview</button>
+      <button type="button" data-view="markets">Markets</button>
+      <button type="button" data-view="signals">Signals</button>
+      <button type="button" data-view="record">Performance</button>
     </nav>
+    <div class="mast-r">
+      <p class="pulse" id="pulse">Loading</p>
+      <button type="button" class="bell" id="alerts-btn" aria-pressed="false" aria-expanded="false" aria-controls="alerts-panel" aria-label="Alerts are off"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 12.5V8a5 5 0 0 1 10 0v4.5l1.2 1.5H2.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M7.2 16h3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path class="bell-off" d="M3 2l12.5 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    </div>
   </div>
 </header>
 
-<main class="wrap page" id="main">
-
-  <section id="view-board">
-    <div class="tool">
-      <div class="tool-l">
-        <button type="button" class="key" id="prev" aria-label="Previous day">&#8249;</button>
-        <span class="day" id="day">–</span>
-        <button type="button" class="key" id="next-day" aria-label="Next day">&#8250;</button>
-        <button type="button" class="key" id="today">Today</button>
-      </div>
-      <div class="tool-l">
-        <button type="button" class="key" id="alerts-btn" aria-pressed="false" aria-expanded="false" aria-controls="alerts-panel">Alerts off</button>
-        <button type="button" class="key" id="only" aria-pressed="false" hidden>Signals only</button>
-        <button type="button" class="key" data-share="board">Share</button>
-      </div>
-    </div>
+<main class="page" id="main">
+  <div class="notices">
     <section class="asks" id="asks" aria-label="Access requests" hidden></section>
     <aside class="nudge" id="nudge" aria-label="Live alerts" hidden>
       <div class="nudge-main">
@@ -162,7 +147,7 @@
     </aside>
     <section class="alerts" id="alerts-panel" aria-label="Alerts in this browser" hidden>
       <div class="push-box" id="push-box" hidden>
-        <h2>Push to this phone, even when it is locked</h2>
+        <h2 id="push-h">Push to this phone, even when it is locked</h2>
         <p class="note" id="push-status" aria-live="polite"></p>
         <ol class="push-steps" id="push-steps" hidden><li>Tap the Share button, then “Add to Home Screen”.</li><li>Open The Price of Pace from your Home Screen and tap “Turn on alerts”.</li></ol>
         <p class="alerts-actions"><button type="button" class="key is-primary" id="push-on" hidden>Turn on push</button><button type="button" class="key is-primary" id="push-copy" hidden>Copy this phone’s code</button><button type="button" class="key" id="push-off" hidden>Turn push off</button></p>
@@ -176,150 +161,176 @@
       <p class="alerts-actions"><button type="button" class="key is-primary" id="alerts-test">Send a test alert</button><button type="button" class="key" id="alerts-done">Done</button><button type="button" class="key" id="alerts-off">Turn alerts off</button></p>
       <p class="note" id="alerts-phone"></p>
     </section>
+  </div>
+  <button type="button" class="elsewhere" id="elsewhere" hidden></button>
 
+  <section id="view-board">
+    <h1 class="sr" id="lead-head">Loading the slate.</h1>
     <aside class="primer" id="primer" aria-label="How to read this site" hidden>
-      <div class="primer-rows">
-        <p><b>Two numbers.</b> The sportsbook’s live total, in black, and the fair number, in grey: the score so far plus a normal pace for the time left.</p>
-        <p><b>One gap.</b> Each row follows the gap between them through the game, in deviations. Inside two deviations it is too small to mean anything.</p>
-        <p><b>A signal.</b> When the three-minute average stays beyond two deviations for two more minutes, and the model’s chance clears the price’s break-even by 5 points, it is logged and graded on the final score.</p>
-      </div>
-      <p class="primer-foot"><button type="button" class="key is-primary" id="primer-ok">Got it</button><a href="#/about">How it works, in full</a></p>
+      <p><b>Market</b> is the sportsbook’s live total. <b>Model</b> is what the score and the clock say it should be. <b>Deviation</b> is the gap between them, averaged over three minutes. Past 2σ for two minutes, the over is logged as a signal and graded on the final score.</p>
+      <p class="primer-foot"><button type="button" class="key is-primary" id="primer-ok">Got it</button><a href="#/about">Full method</a></p>
     </aside>
-
-    <div class="lead">
-      <div class="lead-say">
-        <h1 class="headline" id="lead-head">Loading the slate.</h1>
-        <p class="standfirst" id="lead-sub"></p>
-        <a class="lead-nums" id="lead-nums" hidden></a>
-        <p class="lead-links"><a class="key is-primary" id="alerts-link" target="_blank" rel="noopener" hidden>Get alerts</a><a href="#/record" id="record-link" hidden>The full record</a></p>
-      </div>
-      <section class="block" id="feed-block">
-        <div class="block-head">
-          <h2 id="feed-h">Signal</h2>
-          <p class="venue" hidden><span class="note">Bet at</span><span class="seg venue-seg" role="group" aria-label="Where you bet"></span></p>
+    <dl class="stats" id="ov-stats"></dl>
+    <div class="ov" id="ov">
+      <div class="ov-main">
+        <div id="ov-slot">
+          <section class="mp" id="mp" aria-labelledby="mp-name" hidden>
+            <div class="mp-head">
+              <div class="mp-id"><h2 id="mp-name"></h2><p class="num" id="mp-score"></p></div>
+              <p class="mp-gap" id="mp-gap-box"><b class="num" id="mp-gap"></b><i id="mp-gap-u"> pts</i><span id="mp-gap-l">Model vs. market</span></p>
+              <dl class="mp-figs">
+                <div><dt>Market</dt><dd id="f-market" data-v></dd></div><div class="is-md"><dt>Model</dt><dd id="f-model" data-v></dd></div><div><dt>Gap</dt><dd id="f-gap" data-v></dd></div>
+                <div><dt>Deviation</dt><dd id="f-dev" data-v></dd></div><div><dt>Pregame</dt><dd id="f-pre" data-v></dd></div><div><dt id="f-pace-l">On pace</dt><dd id="f-pace" data-v></dd></div>
+              </dl>
+            </div>
+            <div class="mp-plot">
+              <div class="mp-key" id="mp-key"><span class="k"><i class="k-md"></i>Model projection</span><span class="k"><i class="k-mk"></i>Market total</span><span class="mp-read num" id="mp-read"></span></div>
+              <div class="mp-chart" id="mp-chart"></div>
+            </div>
+            <div class="mp-panes">
+              <section class="pane" id="mp-trade" aria-labelledby="tp-h">
+                <div class="tp-top"><h3 id="tp-h"></h3><span id="tp-when"></span></div>
+                <p class="tp-say" id="tp-say" hidden></p>
+                <dl class="kv is-3" id="tp-kv"></dl>
+                <div class="tp-act" id="tp-act"><a class="btn is-go" id="tp-go" target="_blank" rel="noopener" hidden>Open on Coinbase</a><button type="button" class="btn" id="bet-take" hidden>I took it</button></div>
+                <div class="my-bet" id="my-bet" hidden>
+                  <p><span id="bet-say" aria-live="polite"></span><button type="button" class="link" id="bet-edit" hidden>Edit</button><button type="button" class="link" id="bet-drop" hidden>Remove</button></p>
+                  <form id="bet-form" hidden>
+                    <label>Over <input type="text" inputmode="decimal" id="bet-line" autocomplete="off"></label>
+                    <label>Price <input type="text" id="bet-price" autocomplete="off" aria-describedby="bet-help"></label>
+                    <button type="submit" class="key is-primary">Save</button>
+                    <p class="note" id="bet-help">American odds such as −115, or cents such as 57¢.</p>
+                  </form>
+                </div>
+                <div id="tp-ladder"></div>
+                <p class="note"><span class="tag" id="tp-tag" hidden>Alert sent</span><span id="tp-note" hidden></span></p>
+                <p class="note" id="tp-alt" hidden></p>
+              </section>
+              <section class="pane" id="mp-conf">
+                <h3><button type="button" class="cf-h" id="cf-h" aria-expanded="false" aria-controls="cf-rows"><span>Confirmation</span><span class="cf-n" id="cf-n"></span></button></h3>
+                <ul class="checks" id="cf-rows"></ul>
+                <p class="note" id="cf-note"></p>
+              </section>
+              <section class="pane" id="mp-track">
+                <div class="pane-h"><h3>Track record</h3><span id="tr-since"></span></div>
+                <dl class="kv" id="tr-kv"></dl>
+                <p class="note" id="tr-say"></p>
+              </section>
+            </div>
+          </section>
         </div>
-        <div class="sched feed now" id="feed"></div>
-        <p class="note" id="feed-note" hidden></p>
-      </section>
-    </div>
-    <dl class="figures" id="proof" hidden>
-      <div class="fig-act" id="fig-now-cell"><dd><a id="fig-now" href="#/board">–</a></dd><dt id="fig-now-l">Signals now</dt></div>
-      <div class="fig-act" id="fig-close-cell"><dd><a id="fig-close" href="#/board">–</a></dd><dt id="fig-close-l">Close to a signal</dt></div>
-      <div><dd id="fig-rec">–</dd><dt>Record since <span id="fig-since">the record began</span><span class="only-narrow" id="fig-units-n"></span></dt></div>
-      <div><dd id="fig-units">–</dd><dt>Net units, quoted prices</dt></div>
-      <div><dd id="fig-ret">–</dd><dt>Return per unit risked</dt></div>
-      <div><dd id="fig-win">–</dd><dt>Win rate, <span id="fig-be">–</span> to break even</dt></div>
-      <div><dd id="fig-dd">–</dd><dt>Maximum drawdown, units</dt></div>
-      <div><dd id="fig-late">–</dd><dt>Same bets a minute later</dt></div>
-    </dl>
-    <p class="note proof-note" id="proof-note" hidden></p>
-    <p class="book-link" id="book-line" hidden></p>
-    <p class="book-link cb-line" id="cb-line" aria-live="polite" hidden></p>
-
-    <div class="desk" id="desk" hidden>
-      <section class="block" id="watch-block">
-        <h2>Closest to a signal</h2>
-        <div class="sched feed watch" id="watch"></div>
-        <p class="note" id="watch-note"></p>
-      </section>
-      <section class="block" id="settled-block" hidden>
-        <h2 id="settled-h">Signals, newest first</h2>
-        <div class="sched log" id="settled"></div>
-        <p><button type="button" class="key" id="feed-more" hidden></button></p>
-      </section>
-    </div>
-    <p class="note rule-line" id="rule-line" hidden></p>
-
-    <div class="block" id="board-block">
-      <div class="block-head">
-        <h2 id="board-h">Live board</h2>
-        <span class="tabs" id="filter" role="group" aria-label="Show games"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="eligible" aria-pressed="false">Eligible</button><button type="button" data-filter="signals" aria-pressed="false">Signals</button></span>
-        <div class="seg" id="mode" role="group" aria-label="Show games as">
-          <button type="button" data-mode="table" aria-pressed="true">Table</button>
-          <button type="button" data-mode="trend" aria-pressed="false">Charts</button>
+        <div id="ov-quiet" hidden>
+          <section class="pane-x" aria-labelledby="eq-h">
+            <div class="pane-h"><h2 id="eq-h">Units won, every signal in order</h2><a href="#/record">Performance</a></div>
+            <div class="equity" id="equity"></div>
+            <p class="note" id="equity-read"></p>
+          </section>
+          <section class="pane-x" id="last-block" aria-labelledby="last-h" hidden>
+            <div class="pane-h"><h2 id="last-h">Last slate</h2><span id="last-sum"></span></div>
+            <div class="log" id="last-rows"></div>
+          </section>
         </div>
       </div>
-      <div id="trend-key">
-        <details class="fold" id="howto">
-          <summary>How to read these charts</summary>
-          <p class="note" id="sigma-note"></p>
-        </details>
-        <p class="gloss"><span><i class="k-line"></i>Three-minute average</span><span><i class="k-thin"></i>Each reading</span><span><i class="k-band"></i>Within 2 deviations: no trade</span><span><i class="k-low"></i>Book low: over side</span><span><i class="k-high"></i>Book high: no call</span><span><i class="k-off"></i>Lopsided game: signals off</span></p>
+      <div class="ov-side">
+        <p class="say" id="ov-note" hidden></p>
+        <section id="scan-block" aria-labelledby="scan-h" hidden>
+          <div class="scan-top"><h2 id="scan-h">Closest to a signal</h2><a href="#/markets" id="scan-all"></a></div>
+          <div class="scan-row scan-head" aria-hidden="true"><span>Matchup</span><span class="c-ck">Clock</span><span>Market</span><span>Model</span><span>Dev<i class="nar">iation</i></span><span class="c-ch">Chance</span></div>
+          <div id="scan-rows"></div>
+          <p class="note scan-note">Chance: how often a game at this deviation sent an alert within ten minutes, on 37 slates to December 23.</p>
+        </section>
+        <section class="soon" id="soon" aria-labelledby="soon-h" hidden>
+          <div class="pane-h"><h2 id="soon-h">Coming up</h2><span id="soon-sub"></span></div>
+          <div id="soon-rows"></div>
+          <p class="soon-all"><a id="soon-all" href="#/markets"></a></p>
+        </section>
       </div>
-      <p class="note" id="table-key" hidden><span class="q"></span>live quote&emsp;<span class="q d"></span>quote more than 45 seconds old</p>
-      <details class="fold" id="table-how" hidden><summary>How to read this table</summary><p class="note"><span class="key-wide">Closest to a signal first: standing signals, then eligible games, then games outside the rule’s minutes, spread or lead, each from the highest deviation down. In the first three minutes after the page opens, Dev is still settling. A column heading sorts by that column. Trend: the three-minute average of fair minus sportsbook since the tip, in deviations, with the rule’s mark dotted on both sides. Upright line: a signal logged. Dot: where it stands now. Bar: its range. At pace: where the total lands if scoring keeps the rate it has had so far, from minute 4.</span><span class="key-narrow">Closest to a signal first: standing signals, then eligible games, then games outside the rule’s minutes, spread or lead, each from the highest deviation down. In the first three minutes after the page opens, Dev is still settling. Each line is the gap since the tip; the dotted lines are the rule’s mark. At pace: the total if scoring keeps its rate so far.</span></p></details>
-      <div class="wall" id="wall" hidden></div>
-      <p><button type="button" class="key" id="more-games" hidden></button></p>
-      <div class="panel stand" id="stand" hidden>
-        <div class="stand-head" id="stand-head">
-          <button type="button" class="th" data-sort="game">Game</button><button type="button" class="th" data-sort="clock">Clock</button><span>Trend since tip</span>
-          <span class="axis" aria-hidden="true"><span class="z-l">Book high</span><span class="z-r">Book low</span><i style="left:0%">−4</i><i style="left:25%">−2</i><i style="left:50%">0</i><i style="left:75%">+2</i><i style="left:100%">+4</i></span>
-          <button type="button" class="th r" data-sort="pre" title="The sportsbook's total before the tip">Pregame</button><button type="button" class="th r" data-sort="pace" title="Where the total lands if scoring keeps the rate it has had so far. Sorts by how far that is from the pregame total">At pace</button><button type="button" class="th r" data-sort="book">Sportsbook</button><button type="button" class="th r" data-sort="fair">Fair</button><button type="button" class="th r" data-sort="gap">Gap</button><button type="button" class="th r" data-sort="dev">Dev.</button><button type="button" class="th r" data-sort="held">Held</button><button type="button" class="th" data-sort="near">Standing</button>
-        </div>
-        <div id="stand-rows"></div>
-        <p class="more-rows"><button type="button" class="key" id="more-rows" hidden></button></p>
-      </div>
-      <p class="quiet small" id="board-unlined" hidden></p>
-      <p class="vacant" id="board-empty">Loading the scoreboard.</p>
     </div>
+  </section>
 
+  <section id="view-markets" hidden>
+    <h1 class="sr">Markets</h1>
+    <div class="bar">
+      <div class="days">
+        <button type="button" class="key" id="prev" aria-label="Previous day">&#8249;</button>
+        <span class="day" id="day">–</span>
+        <button type="button" class="key" id="next-day" aria-label="Next day">&#8250;</button>
+        <button type="button" class="key" id="today">Today</button>
+      </div>
+      <span class="tabs" id="filter" role="group" aria-label="Show games"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="eligible" aria-pressed="false">Eligible</button><button type="button" data-filter="signals" aria-pressed="false">Signals</button></span>
+    </div>
+    <div class="mk" id="stand" hidden>
+      <div class="mk-row mk-head" id="stand-head">
+        <button type="button" class="th" data-sort="game">Matchup</button><button type="button" class="th" data-sort="clock">Clock</button><span class="c-score">Score</span>
+        <button type="button" class="th r" data-sort="pre" title="The sportsbook’s total before the tip">Pregame</button><button type="button" class="th r" data-sort="pace" title="Where the total lands if scoring keeps the rate it has had so far. Sorts by how far that is from the pregame total">On pace</button><button type="button" class="th r" data-sort="book">Market</button><button type="button" class="th r" data-sort="fair">Model</button><button type="button" class="th r" data-sort="gap">Gap</button><button type="button" class="th r" data-sort="dev">Dev<i class="nar">iation</i></button><button type="button" class="th r" data-sort="held" title="How long the gap has stood past two deviations">Held</button><span class="c-trend">Since the tip</span><button type="button" class="th" data-sort="near" title="Closest to a signal first">Status</button>
+      </div>
+      <div id="stand-rows"></div>
+    </div>
+    <p class="empty" id="board-empty">Loading the scoreboard.</p>
+    <p class="note mk-note" id="board-unlined" hidden></p>
     <section class="block" id="next" hidden>
-      <h2 id="next-h">Up next</h2>
+      <div class="pane-h"><h2 id="next-h">Still to tip</h2><span id="next-sub"></span></div>
       <div class="sched" id="next-rows"></div>
       <p><button type="button" class="key" id="next-more" hidden></button></p>
     </section>
-
-    <figure class="block exhibit" id="equity-block" hidden>
-      <h2>Every graded signal since <span id="eq-since">the record began</span>, in units at the quoted prices</h2>
-      <div class="equity" id="equity"></div>
-      <p class="note" id="equity-read">Filled dots won, open dots lost. Solid lines mark a change of rule. Point at a dot, or tap it, for the signal behind it.</p>
-    </figure>
-
-    <div class="split">
-      <section class="panel" id="hist-panel">
-        <h2 id="hist-title">All readings</h2>
-        <p class="note" id="hist-note">The three-minute average at every reading between minute 4 and minute 38.</p>
-        <p class="note" id="hist-figs" hidden></p>
-        <div class="hist" id="hist"></div>
-      </section>
-    </div>
-
     <details class="fold" id="finals" hidden>
       <summary id="finals-sum">Finished games with no line recorded</summary>
       <div class="sched" id="final-rows"></div>
     </details>
   </section>
 
-  <section id="view-game" hidden>
-    <p class="back"><a href="#/board" id="back">&#8249; All games</a><button type="button" class="key" data-share="game">Share this game</button></p>
-    <p class="vacant" id="game-none">Pick a game from the board.</p>
-    <div id="game-body" hidden>
-      <div class="score">
-        <div class="side" id="side-away"></div>
-        <div class="mid"><span class="pts" id="pts-away">–</span><span class="clk" id="clock"></span><span class="pts" id="pts-home">–</span></div>
-        <div class="side is-home" id="side-home"></div>
-      </div>
-      <div class="sched feed" id="game-feed" aria-label="Signals in this game" hidden></div>
-      <section class="my-bet" id="my-bet" aria-label="My bet" hidden>
-        <p class="my-bet-row"><button type="button" class="key is-primary" id="bet-take"></button><span id="bet-say" aria-live="polite"></span><button type="button" class="key" id="bet-edit" hidden>Edit</button><button type="button" class="key" id="bet-drop" hidden>Remove</button></p>
-        <form id="bet-form" hidden>
-          <label>Over <input type="text" inputmode="decimal" id="bet-line" autocomplete="off"></label>
-          <label>Price <input type="text" id="bet-price" autocomplete="off" aria-describedby="bet-help"></label>
-          <button type="submit" class="key is-primary">Save</button>
-          <p class="note" id="bet-help">American odds such as −115, or cents such as 57¢.</p>
-        </form>
+  <section id="view-signals" hidden>
+    <h1 class="sr">Signals</h1>
+    <dl class="stats" id="sg-stats"></dl>
+    <div class="cols">
+      <section class="pane-x" aria-labelledby="settled-h">
+        <div class="pane-h"><h2 id="settled-h">Today</h2><span id="settled-sum"></span></div>
+        <div class="log" id="settled"></div>
+        <p class="empty" id="settled-none" hidden></p>
       </section>
-      <p class="note rule-line" id="game-rule" hidden></p>
-      <p class="note" id="game-cb" hidden><a class="bet" target="_blank" rel="noopener">Open this game on Coinbase</a> <span>The link is built from the scoreboard’s team codes. If Coinbase files a school under another code it will not find the game.</span></p>
-      <p class="venue" id="game-venue" hidden><span class="note">Bet at</span><span class="seg venue-seg" role="group" aria-label="Where you bet"></span></p>
-      <p class="card-share" id="card-share" hidden><button type="button" class="key" id="share-card">Share this result</button><span class="note" id="card-note" aria-live="polite"></span></p>
-      <div class="markets" id="markets" role="group" aria-label="Market" hidden>
-        <button type="button" data-market="total" aria-pressed="true">Game total</button>
-        <button type="button" data-market="away" aria-pressed="false" id="mk-away">Away</button>
-        <button type="button" data-market="home" aria-pressed="false" id="mk-home">Home</button>
+      <section class="pane-x" aria-labelledby="test-h">
+        <div class="pane-h"><h2 id="test-h">Phone alerts</h2><span id="test-n"></span></div>
+        <div class="meter" id="test-meter" hidden><b></b></div>
+        <p class="say" id="n-strong"></p>
+        <p><button type="button" class="key" id="alerts-open">Alert settings</button></p>
+      </section>
+    </div>
+    <section class="block" id="bets-block" aria-labelledby="bets-h" hidden>
+      <div class="pane-h"><h2 id="bets-h">My bets</h2><span id="b-sum"></span></div>
+      <div class="log" id="b-rows"></div>
+      <p class="note">Kept in this browser only. Nobody else can see it, it is no part of the public record, and clearing the browser’s data erases it. The Home Screen app and Safari each keep their own list.</p>
+    </section>
+    <div class="block" id="ledger-block">
+      <div class="pane-h"><h2>Every signal</h2><span id="ledger-count"></span></div>
+      <div class="filters">
+        <div class="seg" id="led-result" role="group" aria-label="Result">
+          <button type="button" data-v="all" aria-pressed="true">All</button><button type="button" data-v="Won" aria-pressed="false">Won</button><button type="button" data-v="Lost" aria-pressed="false">Lost</button><button type="button" data-v="open" aria-pressed="false">Open</button>
+        </div>
+        <div class="seg" id="led-market" role="group" aria-label="Market">
+          <button type="button" data-v="total" aria-pressed="true">Game totals</button><button type="button" data-v="team" aria-pressed="false">Team totals, dropped</button><button type="button" data-v="all" aria-pressed="false">Both</button>
+        </div>
       </div>
-      <p class="read" id="read"></p>
-      <p class="book-link" id="book-link" hidden></p>
+      <p class="note"><a href="#/record" id="ledger-csv" download="price-of-pace-signals.csv">Download every signal as a spreadsheet file (CSV)</a>. One row per signal as it was logged: time, game, side, line, price, model number, rule, result. Rows are never edited after logging; a signal left out of the figures is marked, not removed.</p>
+      <div class="sheet" id="ledger-sheet">
+        <table>
+          <thead><tr><th>Slate</th><th>Game</th><th>Market</th><th>Side</th><th>Clock</th><th>Score</th><th class="r">Line</th><th class="r">Price</th><th class="r">Model</th><th class="r">Deviations</th><th class="r">Chance</th><th class="r">Final</th><th>Result</th></tr></thead>
+          <tbody id="ledger-rows"></tbody>
+        </table>
+      </div>
+      <p><button type="button" class="key" id="ledger-more" hidden></button></p>
+      <p class="quiet" id="ledger-none" hidden>No signals logged yet.</p>
+      <p class="quiet small">Game totals are settled at the sportsbook’s live price. Team totals, dropped on November 22, were implied from the live total and spread and priced at an estimated -115.</p>
+    </div>
+  </section>
+
+  <section id="view-game" hidden>
+    <h1 class="sr" id="game-h">Game</h1>
+    <div class="bar"><a href="#/board" id="back">&#8249; Overview</a><button type="button" class="key" data-share="game">Share</button></div>
+    <p class="empty" id="game-none">Pick a game from Markets.</p>
+    <div id="game-slot"></div>
+    <div id="game-more" hidden>
+      <p class="card-share" id="card-share" hidden><button type="button" class="key" id="share-card">Share this result</button><span class="note" id="card-note" aria-live="polite"></span></p>
+      <p class="note" id="book-link" hidden></p>
       <div class="panel cb" id="cb-block" hidden>
         <div class="cb-head"><h3>Game total on Coinbase</h3><button type="button" class="key" id="cb-alerts" aria-pressed="false">Alert me in this browser</button></div>
         <table class="cb-table">
@@ -329,135 +340,69 @@
         <p class="cb-note" id="cb-note"></p>
         <p class="cb-fine">Price to buy each side, and what the model gives it after fees (Kalshi's published fee plus an estimate for Coinbase). Coinbase's prediction markets trade Kalshi's contracts at Kalshi's prices; these are read from Kalshi's public data. Overtime counts.</p>
       </div>
-      <dl class="facts">
-        <div class="book"><dt id="f-book-l">Sportsbook live</dt><dd id="f-book">–</dd></div>
-        <div class="fair"><dt id="f-fair-l">Fair</dt><dd id="f-fair">–</dd></div>
-        <div><dt id="f-gap-l">Fair minus book, now</dt><dd id="f-gap">–</dd></div>
-        <div><dt id="f-sigma">Three-minute average, in deviations</dt><dd id="f-dev">–</dd></div>
-        <div><dt>Chance of the over</dt><dd id="f-over">–</dd></div>
-        <div><dt>Pregame</dt><dd id="f-pre">–</dd></div>
-        <div><dt>If this pace held</dt><dd id="f-pace">–</dd></div>
-      </dl>
-      <div class="panel chart-panel">
-        <p class="legend">
-          <span><i class="k-book"></i>Sportsbook live</span><span><i class="k-fair"></i>Fair</span><span><i class="k-zone"></i>Within 2 deviations of fair</span><span><i class="k-pre"></i>Pregame</span>
-          <span><i class="k-away"></i><span id="lg-away">Away</span></span><span><i class="k-home"></i><span id="lg-home">Home</span></span>
-        </p>
-        <p class="scrub" id="scrub" aria-live="off"></p>
-        <div class="chart" id="chart"></div>
-      </div>
-
-      <div class="block">
-        <h2>The gap through the game</h2>
-        <p class="note">Fair minus book for the game total, in deviations. The bold line is the three-minute average a signal is judged on.</p>
-        <div class="wall is-one" id="mk-wall"></div>
-      </div>
-
-      <div class="block" id="sig-block">
-        <h2>Signals in this game, in full</h2>
+      <section class="block" id="sig-block">
+        <div class="pane-h"><h2>As logged</h2></div>
         <div class="sheet" id="sig-sheet">
           <table>
-            <thead><tr><th>Market</th><th>Side</th><th>Clock</th><th>Score</th><th class="r">Line</th><th class="r">Fair</th><th class="r">Deviations</th><th class="r">Chance</th><th class="r">Final</th><th>Result</th></tr></thead>
+            <thead><tr><th>Market</th><th>Side</th><th>Clock</th><th>Score</th><th class="r">Line</th><th class="r">Model</th><th class="r">Deviations</th><th class="r">Chance</th><th class="r">Final</th><th>Result</th></tr></thead>
             <tbody id="sig-rows"></tbody>
           </table>
         </div>
-        <p class="quiet" id="sig-none" hidden>None. An empty list is a valid result.</p>
-        <p class="note" id="sig-off" hidden></p>
-        <div class="sheet is-aside" id="shadow-sheet" hidden>
-          <table>
-            <thead><tr><th>Market</th><th>Side</th><th>Clock</th><th>Score</th><th class="r">Line</th><th class="r">Fair</th><th class="r">Deviations</th><th class="r">Chance</th><th class="r">Final</th><th>Result</th></tr></thead>
-            <tbody id="shadow-rows"></tbody>
-          </table>
-        </div>
-      </div>
+      </section>
+      <p class="note" id="game-rule" hidden></p>
     </div>
   </section>
 
   <section id="view-record" hidden>
-    <div class="lead">
-      <div class="lead-say">
-        <h1 class="headline" id="rec-head">The record.</h1>
-        <p class="standfirst">Every over the recorder has logged, settled against the final score, wins and losses alike, on the game total at the price the sportsbook was quoting. Unders were dropped on December 5 and are not counted. <span id="rec-proof" hidden>Each is published to a public log within seconds of firing, where <a id="rec-proof-link" target="_blank" rel="noopener">its history can be checked</a>. </span><a href="#/about">What counts as a signal</a>.</p>
-        <p class="share-row"><button type="button" class="key" data-share="record">Share the record</button></p>
-      </div>
-    </div>
-    <section id="bets-block" aria-labelledby="bets-h" hidden>
-      <h2 class="sums-h" id="bets-h">My bets</h2>
-      <dl class="sums">
-        <div><dt>Won–lost</dt><dd id="b-all">–</dd></div>
-        <div><dt>Units, 1 risked per bet, before fees</dt><dd id="b-units">–</dd></div>
-        <div><dt>The same signals as logged</dt><dd id="b-site">–</dd></div>
-      </dl>
-      <div class="sched log" id="b-rows"></div>
-      <p class="note">Kept in this browser only. Nobody else can see it, it is no part of the public record, and clearing the browser’s data erases it. The Home Screen app and Safari each keep their own list.</p>
-    </section>
-    <div id="now-block" hidden>
-      <h2 class="sums-h">The rule now, since <span id="now-since">November 25</span></h2>
-      <dl class="sums">
-        <div><dt>Won–lost</dt><dd id="n-all">–</dd></div>
-        <div><dt>Units, 1 risked per signal</dt><dd id="n-units">–</dd></div>
-      </dl>
-      <p class="note" id="n-strong" hidden></p>
-    </div>
-    <section id="moves-block" aria-labelledby="moves-h" hidden>
-      <h2 class="sums-h" id="moves-h">Did the line agree?</h2>
-      <dl class="sums">
-        <div><dt>Average move, 10 minutes after a signal</dt><dd id="m-avg">–</dd></div>
-        <div><dt>Line rose, line fell</dt><dd id="m-up">–</dd></div>
-        <div><dt>From the line a minute later</dt><dd id="m-late">–</dd></div>
-      </dl>
-      <p class="note" id="m-note"></p>
-    </section>
-    <h2 class="sums-h" id="all-h">Every rule since November 19</h2>
-    <dl class="sums" id="all-sums">
-      <div><dt>Won–lost, scored live</dt><dd id="r-all">–</dd></div>
-      <div><dt>Units, 1 risked per signal</dt><dd id="r-units">–</dd></div>
-      <div><dt>Games ahead–behind</dt><dd id="r-games">–</dd></div>
-      <div><dt>Same bets a minute later</dt><dd id="r-late">–</dd></div>
-    </dl>
-    <p class="note" id="r-sides" hidden></p>
-    <p class="note" id="r-stats" hidden></p>
-    <p class="note" id="r-faults" hidden></p>
-
-    <div class="block" id="line-block" hidden>
-      <h2>How much the line matters</h2>
-      <p class="note">The same signals at the same prices, graded as if every line had moved against the bet before it was taken. A signal is worth acting on at the line logged or better, and not much past it.</p>
-      <dl class="by-rule" id="line-figs"></dl>
-    </div>
-
-    <div class="block" id="units-block" hidden>
-      <h2>Units won or lost, signal by signal</h2>
-      <p class="note">One unit risked on every signal scored live, at the price the sportsbook was quoting, in the order they fired.</p>
-      <div class="rec-filters"><span class="tabs" id="rec-rule" role="group" aria-label="Rule"></span><span class="tabs" id="rec-range" role="group" aria-label="Dates"></span></div>
+    <h1 class="sr" id="rec-head">Performance</h1>
+    <dl class="stats" id="pf-stats"></dl>
+    <section class="pane-x" id="units-block" aria-labelledby="units-h" hidden>
+      <div class="pane-h"><h2 id="units-h">Units won, every signal in order</h2><span class="tabs" id="rec-range" role="group" aria-label="Dates"></span></div>
       <div class="equity" id="units"></div>
       <p class="note" id="units-read"></p>
-      <p class="note" id="units-sum"></p>
+      <p class="say" id="units-sum"></p>
+    </section>
+    <div class="cols cols-32">
+      <section class="pane-x" id="sep-block" aria-labelledby="sep-h">
+        <div class="pane-h"><h2 id="sep-h">What separates good signals</h2><span id="sep-n"></span></div>
+        <table class="data is-sep">
+          <thead><tr><th>Trigger</th><th class="r">Sample</th><th class="r">Record</th><th class="r">Won</th><th class="r">Units per bet</th></tr></thead>
+          <tbody id="sep-rows"></tbody>
+        </table>
+        <p class="note" id="sep-note"></p>
+      </section>
+      <section class="pane-x" id="said-block" aria-labelledby="said-h">
+        <div class="pane-h"><h2 id="said-h">Stated chance against results</h2><span class="said-key"><i class="k-said"></i>Model said<i class="k-won"></i>Won</span></div>
+        <div id="said-rows"></div>
+        <p class="note" id="said-note"></p>
+      </section>
     </div>
-
-    <div class="block" id="rule-block" hidden>
-      <h2>The record under each rule</h2>
-      <p class="note">The headline adds these together. The rule has changed three times since the record began, each time for a reason given on the About page, and a signal stays under the rule it was logged with.</p>
-      <div class="sheet">
-        <table class="first-wraps drop-46">
+    <div class="cols cols-32">
+      <section class="pane-x" id="rule-block" aria-labelledby="rule-h">
+        <div class="pane-h"><h2 id="rule-h">The record under each rule</h2></div>
+        <table class="data first-wraps drop-46">
           <thead><tr><th>Rule</th><th class="r">Signals</th><th class="r">Won–lost</th><th class="r">Win rate</th><th class="r">Units</th><th class="r">Open</th></tr></thead>
           <tbody id="rule-rows"></tbody>
         </table>
-      </div>
+        <p class="note" id="r-faults" hidden></p>
+      </section>
+      <section class="pane-x" id="moves-block" aria-labelledby="moves-h" hidden>
+        <div class="pane-h"><h2 id="moves-h">Did the market move toward the model?</h2></div>
+        <dl class="kv">
+          <div><dt>Average move, ten minutes on</dt><dd id="m-avg">–</dd></div>
+          <div><dt>Line rose, line fell</dt><dd id="m-up">–</dd></div>
+          <div><dt>From the line a minute later</dt><dd id="m-late">–</dd></div>
+        </dl>
+        <p class="note" id="m-note"></p>
+      </section>
     </div>
+    <p class="say rec-proof"><span id="rec-proof" hidden>Every signal is published to a public log within seconds of firing, where <a id="rec-proof-link" target="_blank" rel="noopener">its history can be checked</a>. </span>Unders were dropped on December 5 and are not counted. <a href="#/about">Full method</a>. <button type="button" class="link" data-share="record">Share this page</button></p>
+    <details class="fold" id="line-block" hidden><summary>How much the line matters</summary><div class="fold-body">
+      <p class="note">The same signals at the same prices, graded as if every line had moved against the bet before it was taken. A signal is worth acting on at the line logged or better, and not much past it.</p>
+      <dl class="kv" id="line-figs"></dl>
+    </div></details>
 
-    <div class="block" id="split-block" hidden>
-      <h2>The record by market, and by how it was scored</h2>
-      <p class="note" id="split-note"></p>
-      <div class="sheet">
-        <table class="first-wraps drop-46">
-          <thead><tr><th>Market</th><th class="r">Signals</th><th class="r">Won–lost</th><th class="r">Win rate</th><th class="r">Units</th><th class="r">Open</th></tr></thead>
-          <tbody id="split-rows"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="block" id="late-block" hidden>
-      <h2>What a late bettor would have got</h2>
+    <details class="fold" id="late-block" hidden><summary>What a late bettor would have got</summary><div class="fold-body">
       <p class="note">The same game-total signals, bet at the line and price showing a little later, whether or not the edge was still there. Still on is the share that still passed the price test. Signals logged before November 22 were read about once a minute, so their 30-second row is the next reading.</p>
       <div class="sheet">
         <table class="first-wraps is-late">
@@ -465,18 +410,17 @@
           <tbody id="late-rows"></tbody>
         </table>
       </div>
-    </div>
+    </div></details>
 
-    <div class="block" id="said-block" hidden>
-      <h2>What the model said, against what happened</h2>
-      <p class="note">Every signal carries the model’s chance of winning. If that number is honest, signals given 60% should win about 60% of the time. These are small samples for now, and a model that ignores what the sportsbook knows will tend to say too much.</p>
+    <details class="fold" id="split-block" hidden><summary>The record by market, and by how it was scored</summary><div class="fold-body">
+      <p class="note" id="split-note"></p>
       <div class="sheet">
-        <table class="first-wraps">
-          <thead><tr><th>The model said</th><th class="r">Signals</th><th class="r">Said, on average</th><th class="r">Won</th></tr></thead>
-          <tbody id="said-rows"></tbody>
+        <table class="first-wraps drop-46">
+          <thead><tr><th>Market</th><th class="r">Signals</th><th class="r">Won–lost</th><th class="r">Win rate</th><th class="r">Units</th><th class="r">Open</th></tr></thead>
+          <tbody id="split-rows"></tbody>
         </table>
       </div>
-    </div>
+    </div></details>
 
     <details class="fold research" id="research">
       <summary>Research: slates, rules and ideas under test</summary>
@@ -529,28 +473,6 @@
       </div>
     </details>
 
-    <div class="block" id="ledger-block">
-      <h2>Ledger</h2>
-      <div class="filters">
-        <div class="seg" id="led-result" role="group" aria-label="Result">
-          <button type="button" data-v="all" aria-pressed="true">All</button><button type="button" data-v="Won" aria-pressed="false">Won</button><button type="button" data-v="Lost" aria-pressed="false">Lost</button><button type="button" data-v="open" aria-pressed="false">Open</button>
-        </div>
-        <div class="seg" id="led-market" role="group" aria-label="Market">
-          <button type="button" data-v="total" aria-pressed="true">Game totals</button><button type="button" data-v="team" aria-pressed="false">Team totals, dropped</button><button type="button" data-v="all" aria-pressed="false">Both</button>
-        </div>
-      </div>
-      <p class="note" id="ledger-count"></p>
-      <p class="note"><a href="#/record" id="ledger-csv" download="price-of-pace-signals.csv">Download every signal as a spreadsheet file (CSV)</a>. One row per signal as it was logged: time, game, side, line, price, fair number, rule, result. Rows are never edited after logging; a signal left out of the figures is marked, not removed.</p>
-      <div class="sheet" id="ledger-sheet">
-        <table>
-          <thead><tr><th>Slate</th><th>Game</th><th>Market</th><th>Side</th><th>Clock</th><th>Score</th><th class="r">Line</th><th class="r">Price</th><th class="r">Fair</th><th class="r">Deviations</th><th class="r">Chance</th><th class="r">Final</th><th>Result</th></tr></thead>
-          <tbody id="ledger-rows"></tbody>
-        </table>
-      </div>
-      <p><button type="button" class="key" id="ledger-more" hidden></button></p>
-      <p class="quiet" id="ledger-none" hidden>No signals logged yet.</p>
-      <p class="quiet small">Game totals are settled at the sportsbook’s live price. Team totals, dropped on November 22, were implied from the live total and spread and priced at an estimated -115.</p>
-    </div>
   </section>
   <section id="view-about" hidden>
     <div class="about" id="about"></div>
@@ -573,17 +495,16 @@
 
 </main>
 
-<footer class="wrap">
+<footer>
   <div class="foot">
-    <p>Scores and play-by-play come from ESPN. Lines are a sportsbook’s pregame and live numbers as ESPN publishes them. ESPN drops the live line at the final whistle, so a recorder saves it every 30 seconds while games are on.</p>
-    <p>Fair is the current score plus a rest-of-game estimate fitted on 16,086 Division I games, 2022–23 through December 2025. It knows nothing about injuries, foul trouble or who is on the floor. Signals are judged on a three-minute rolling average of the gap, measured in deviations: the usual spread of that average, re-estimated from every completed slate. A signal is logged once the average has stayed two deviations out for two minutes. This is information, not betting advice.</p>
-    <p class="foot-links" id="foot-links"><a href="#/about">About, method and privacy</a></p>
+    <p>Scores and lines come from ESPN, which publishes one sportsbook’s numbers. A recorder saves the live line every 30 seconds while games are on. This is information, not betting advice.</p>
     <p>For adults of legal betting age where they are. If betting has stopped being fun, call or text 1-800-GAMBLER.</p>
+    <p class="foot-links" id="foot-links"><a href="#/about">Method and privacy</a></p>
   </div>
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=60"></script>
+<script type="module" src="js/app.js?v=61"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {

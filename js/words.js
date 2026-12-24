@@ -1,65 +1,92 @@
-// The board's headline and the line under it, in plain words. Pure functions, so every state of a slate can be tested.
+// What the pages say, in plain words. Pure functions, so every state of a slate can be tested.
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const settled = (s) => `${s.won} won, ${s.lost} lost${s.pushed ? `, ${s.pushed} pushed` : ''}`;
+/**
+ * The Overview in one sentence, read out by a screen reader as the page's heading.
+ * d: { loaded, live, on: [{ call, name }], near: { name, dev } | null, ahead: { n, when } | null }.
+ */
+export function overviewHead(d) {
+  if (!d.loaded) return 'Loading the slate.';
+  if (d.on && d.on.length) return `${plural(d.on.length, 'signal')} standing. ${d.on[0].call}, ${d.on[0].name}.`;
+  if (d.live) return `${plural(d.live, 'live market')}, no signal standing.${d.near ? ` Closest: ${d.near.name}, ${d.near.dev.toFixed(1)} deviations.` : ''}`;
+  return d.ahead ? `No live markets. ${plural(d.ahead.n, 'game')} next, from ${d.ahead.when}.` : 'No live markets.';
+}
 
 /**
- * d: { loaded, today, weekday, games, live, ahead, nextTip, anyFinal, readings, apart, firstMinute, afterFact,
- *      signals: { n, open, on, won, lost, pushed } } (on: open signals that still pass on the quote showing)
- * The headline says what there is to act on; the standfirst says what a signal is and how close the two numbers ran.
+ * How often a game standing at this deviation sent an alert (2.5 deviations, held two minutes) within the next ten
+ * minutes: every reading of the 37 slates to December 23, 2026, by half. A count of what has happened, not a forecast of
+ * the bet. Returns a share, or null outside the minutes a signal can fire.
  */
-const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
-const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
-/** A count as a word, the way a headline writes it; past ninety-nine it stays a figure. */
-export const numWord = (n) => (n < 20 ? ONES[n] : n < 100 ? TENS[Math.floor(n / 10)] + (n % 10 ? `-${ONES[n % 10]}` : '') : String(n));
-const Cap = (n) => { const w = numWord(n); return w[0].toUpperCase() + w.slice(1); };
+const CHANCE = Object.freeze({ first: [[1, 0.004], [1.5, 0.01], [2, 0.04], [2.5, 0.14], [Infinity, 0.52]], later: [[1.5, 0.003], [2, 0.02], [2.5, 0.08], [Infinity, 0.46]] });
+export function alertChance(dev, minute) {
+  if (dev == null || !(minute >= 4 && minute <= 34)) return null;
+  return (minute < 20 ? CHANCE.first : CHANCE.later).find(([below]) => dev < below)[1];
+}
+export const chanceText = (p) => (p == null ? '–' : p < 0.0095 ? '<1%' : `${Math.round(100 * p)}%`);
+
+const mss = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const sigma = (v) => (v == null ? '–' : `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}σ`);
+export { sigma, mss };
 
 /**
- * The board's headline and the explanation under it, for every state of a slate. Beyond the counts it takes
- * `on`: the games whose signal stands right now, furthest out first, each { name, dev, min };
- * `near`: the live game closest to a signal that is not one, { name, dev }, or null; `buy` and `holdMin` from the rule.
- * A gap is a disagreement between a model and a market. The wording never says the market is wrong.
+ * The rule as six tests, each with where the game stands on it.
+ * d: { dev, held (seconds), minute, spread, lead, chance (0 to 1), need (0 to 1) }, any of them null; r: the rules.
  */
-export function boardWords(d) {
-  const s = d.signals || { n: 0, open: 0, won: 0, lost: 0, pushed: 0 };
-  if (!d.loaded) return { head: 'Loading the slate.', sub: '' };
-  if (!d.games) return { head: 'No games on this date.', sub: '' };
-  const from = `Signals can fire from minute ${d.firstMinute} of each game.`;
-  const are = (n, rest) => `${Cap(n)} ${n === 1 ? 'is' : 'are'} ${rest}`;
-  if (!d.readings) {
-    if (d.today && d.live) return { head: `${Cap(d.live)} ${d.live === 1 ? 'game is' : 'games are'} underway. The first lines are coming in.`, sub: from };
-    if (d.ahead && !d.anyFinal) return { head: `No games are underway. ${are(d.ahead, `on ${d.today ? 'today’s' : 'this'} board`)}, the first at ${d.nextTip}.`, sub: `The board fills in at tip-off. ${from}` };
-    if (d.today && d.ahead) return { head: `No games are underway. ${are(d.ahead, 'still to tip')}, the next at ${d.nextTip}.`, sub: `No live line has been recorded yet today. ${from}` };
-    return { head: 'No live lines were recorded for this slate.', sub: 'ESPN drops the live line at the final whistle, so a slate can only be measured while the recorder is running.' };
+export function confirmChecks(d, r) {
+  const has = (v) => v != null && Number.isFinite(v), pct = (v, n = 0) => `${(100 * v).toFixed(n)}%`;
+  return [
+    { text: `Deviation ${r.buyDev.toFixed(1)}σ or more`, value: sigma(d.dev), ok: has(d.dev) && d.dev >= r.buyDev },
+    { text: `Held ${r.holdSec / 60} minutes`, value: has(d.held) ? mss(d.held) : '0:00', ok: has(d.held) && d.held >= r.holdSec - r.holdSlackSec },
+    { text: `Between minutes ${r.firstMinute} and ${r.lastMinute}`, value: has(d.minute) ? d.minute.toFixed(1) : '–', ok: has(d.minute) && d.minute >= r.firstMinute && d.minute <= r.lastMinute },
+    { text: `Pregame spread under ${r.blowoutSpread}`, value: has(d.spread) ? Math.abs(d.spread).toFixed(1) : '–', ok: has(d.spread) && Math.abs(d.spread) < r.blowoutSpread },
+    { text: `Lead under ${r.blowoutLead}`, value: has(d.lead) ? String(Math.abs(d.lead)) : '–', ok: has(d.lead) && Math.abs(d.lead) < r.blowoutLead },
+    { text: has(d.need) ? `Model chance ${pct(d.need, 1)} or more` : 'Model chance over the price', value: has(d.chance) ? pct(d.chance) : '–', ok: has(d.chance) && has(d.need) && d.chance >= d.need },
+  ];
+}
+
+/** Why a live game cannot signal at the moment, in a few words for a row and a sentence for its panel. '' when it can. */
+export function blockWords(b, r) {
+  const W = {
+    noline: ['no pregame line', 'The sportsbook posted no pregame total, so there is nothing to measure this game against.'],
+    spread: [`spread ${r.blowoutSpread} or more`, `Signals are off in games with a pregame spread of ${r.blowoutSpread} or more, where the model runs high.`],
+    early: [`before minute ${r.firstMinute}`, `Signals start at minute ${r.firstMinute}.`],
+    late: [`past minute ${r.lastMinute}`, `Signals stop at minute ${r.lastMinute}, before fouling and clock play take over.`],
+    lead: [`lead ${r.blowoutLead} or more`, `Signals are off while the lead is ${r.blowoutLead} or more. This game comes back if it tightens.`],
+    dark: ['no live line', 'Paused. The sportsbook is not showing a live line; this resumes by itself when it does.'],
+    stalled: ['score feed stalled', 'Paused. The score feed has stopped following the game; this resumes by itself when it does.'],
+  };
+  return W[b] || ['', ''];
+}
+
+/** What stands between a game that can signal and a signal. d: { dev, held (seconds or null), priced (the chance clears the price) }. */
+export function whyNot(d, r) {
+  if (d.dev == null) return 'Measuring. The average needs three minutes of readings.';
+  if (d.dev < 0) return 'The market is above the model. Only overs signal.';
+  if (d.dev < r.buyDev) return `Needs ${(r.buyDev - d.dev).toFixed(2)}σ more, held for ${r.holdSec / 60 === 2 ? 'two' : r.holdSec / 60} minutes.`;
+  if (d.held == null) return 'Past the threshold, and measuring how long it has held.';
+  if (d.held < r.holdSec - r.holdSlackSec) return `Past the threshold. Held ${mss(d.held)} of the ${mss(r.holdSec)} it needs.`;
+  return 'Past the threshold and held, but the price leaves too little room.';
+}
+
+/** What a balance of `units` with a standard error of `se` amounts to, said plainly. */
+export function proofWords(units, se) {
+  if (units > 2 * se) return 'Ahead by more than chance alone would usually explain.';
+  if (units > 0) return 'Ahead, but not yet proof.';
+  if (units > -2 * se) return 'Behind, within what chance can do.';
+  return 'Behind by more than chance alone would usually explain.';
+}
+
+/**
+ * Games still to tip, grouped by start time, each with the stretch in which its first half can signal: roughly 6 to 47
+ * minutes after the tip. games: [{ start (ISO), name }], in any order. Tips within five minutes of each other are one group.
+ */
+export function windowsOf(games) {
+  const G = [];
+  for (const g of games.map((x) => ({ ...x, at: Date.parse(x.start) })).filter((x) => Number.isFinite(x.at)).sort((a, b) => a.at - b.at)) {
+    const last = G[G.length - 1];
+    if (last && g.at - last.at <= 300000) last.games.push(g); else G.push({ at: g.at, from: g.at + 6 * 60000, to: g.at + 47 * 60000, games: [g] });
   }
-  const apart = `Across ${d.readings === 1 ? '1 reading' : `${Number(d.readings).toLocaleString('en-US')} readings`} the sportsbook and the fair number have been ${d.apart.toFixed(1)} points apart on average.`;
-  const done = s.won + s.lost + s.pushed, buy = d.buy || 2, hold = d.holdMin || 2;
-  const needs = `A signal needs the three-minute average ${buy} deviations from fair, held for ${numWord(hold)} minutes.`;
-  if (d.today && d.live) {
-    const on = d.on || [], near = d.near || null, waiting = s.open - on.length;
-    const today = done || waiting > 0 ? ` Today so far: ${settled(s)}${waiting > 0 ? `, ${waiting} waiting on a result` : ''}.` : '';
-    if (on.length) {
-      const head = on.length === 1 ? `One total is out of line with the model: ${on[0].name}.`
-        : on.length === 2 ? `Two totals are out of line with the model: ${on[0].name} and ${on[1].name}.`
-          : `${Cap(on.length)} games meet the signal criteria, led by ${on[0].name}.`;
-      const where = on.length === 1 ? 'The sportsbook’s live total there' : `At ${on[0].name} the sportsbook’s live total`;
-      return { head, sub: `${where} has stood ${on[0].dev.toFixed(1)} deviations from the model’s fair number for ${plural(on[0].min, 'minute')}. That is a disagreement between a model and a market, logged before the result is known. It does not mean the market is wrong.${today}` };
-    }
-    if (near && near.dev >= (d.lean || 1.5)) return { head: `A gap is building at ${near.name}.`, sub: `Its three-minute average is ${near.dev.toFixed(1)} deviations from fair. ${needs}${today}` };
-    // only the games with a sportsbook line are being measured; where that is fewer than are live, the sentence says so
-    const n = d.measured == null ? d.live : d.measured, lined = n < d.live ? ' with a line' : '';
-    const head = n === 0 ? (d.live === 1 ? 'The one live game has no sportsbook line.' : `None of the ${numWord(d.live)} live games has a sportsbook line.`)
-      : n === 1 ? `No material gap in the one live game${lined}.` : `No material gaps across ${numWord(n)} live games${lined}.`;
-    return { head, sub: `${needs}${near ? ` The closest game is ${near.name}, at ${near.dev.toFixed(1)}.` : ''}${today}${d.record ? '' : ` ${apart}`}` };
-  }
-  const tally = `${plural(s.n, 'signal')}, ${settled(s)}${s.open ? `, ${s.open} open` : ''}`;
-  const head = d.today && d.ahead ? (s.n ? `${Cap(s.n)} ${s.n === 1 ? 'signal' : 'signals'} so far today: ${settled(s)}${s.open ? `, ${s.open} open` : ''}.` : 'No signal so far today.')
-    : d.today ? (s.n ? `The slate is final: ${tally}.` : 'The slate is final. No signal was logged.')
-      : s.n ? `${d.weekday}’s slate: ${tally}.` : `No signal was logged on ${d.weekday}.`;
-  const what = 'A signal is logged when the sportsbook’s live total stays well away from the fair number and the model’s chance clears the price’s break-even by 5 points.';
-  const next = d.today && d.ahead ? ` ${d.ahead === 1 ? 'One game is' : `${d.ahead} games are`} still to tip; the next is at ${d.nextTip}.` : '';
-  const scored = d.afterFact && s.n ? ' This slate was scored after the fact, under a rule set later.' : '';
-  return { head, sub: `${what} ${apart.replace('have been', d.today ? 'have been' : 'were')}${next}${scored}` };
+  return G;
 }
 
 const price = (p) => `${p > 0 ? '+' : '−'}${Math.abs(p)}`;
@@ -75,19 +102,6 @@ export function signalWords(now, limits) {
   // The line named is the one showing now; the row above it carries the line the signal fired at.
   if (now.state === 'on') return { text: `Still on at ${line}${now.quoted ? ` (${price(now.price)})` : ''}`, on: true };
   return { text: `Edge gone at ${line}`, on: false };
-}
-
-/**
- * A live game nearing a signal, for the board's watch list. d: { dev, lean, book, fair }, dev being the three-minute
- * average in deviations. Returns { side, on, text }: `on` from the watch tier up.
- */
-export function watchWords(d) {
-  const side = d.dev > 0 ? 'over' : 'under', on = Math.abs(d.dev) >= d.lean, nums = `book ${d.book.toFixed(1)}, fair ${d.fair.toFixed(1)}`;
-  if (d.run != null && d.buy != null && Math.abs(d.dev) >= d.buy) { // far enough out: what is left is the hold
-    const need = Math.round(d.hold / 60), had = Math.floor(d.run / 60);
-    return { side, on: true, text: d.run < d.hold ? `Building on the ${side}, ${had} of ${need} minutes: ${nums}` : `Held ${had} min on the ${side}, not a bet at this line and price: ${nums}` };
-  }
-  return { side, on, text: `${on ? 'On watch for the' : 'Leaning to the'} ${side}: book ${d.book.toFixed(1)}, fair ${d.fair.toFixed(1)}` };
 }
 
 const american = (p) => `${p > 0 ? '+' : '−'}${Math.abs(Math.round(p))}`;
@@ -139,7 +153,7 @@ const RULE_SHORT = Object.freeze({
 export function ruleLine(d) {
   const short = RULE_SHORT[d.version];
   if (!short) return '';
-  const said = `${short(d.dev ? ` (${(2 * d.dev).toFixed(1)} points ${d.current ? 'today' : 'that day'})` : '')}, and the model’s chance at least 5 points over the price’s break-even.`;
+  const said = `${short(d.dev ? ` (${(2 * d.dev).toFixed(1)} points ${d.current && d.today !== false ? 'today' : 'that day'})` : '')}, and the model’s chance at least 5 points over the price’s break-even.`;
   if (d.before) return `From before the record began, and judged afterwards under the rule now in force: ${said}`;
   return `${d.current ? `Signal rule since ${d.since}` : `Signal rule on this slate (since ${d.since})`}: ${said}`;
 }

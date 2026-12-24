@@ -1,58 +1,64 @@
-// The board's headline in every state of a slate.
+// What the pages say in every state of a slate.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boardWords, signalWords, agoWords, lastedWords } from '../js/words.js';
+import { overviewHead, alertChance, chanceText, sigma, mss, confirmChecks, blockWords, whyNot, proofWords, windowsOf, signalWords, agoWords, lastedWords } from '../js/words.js';
+import { RULES } from '../js/model.js';
 
-const base = { loaded: true, today: true, weekday: 'Wednesday', games: 60, live: 0, ahead: 0, nextTip: '6:00 PM', anyFinal: false, readings: 0, apart: 1.4, firstMinute: 4, signals: { n: 0, open: 0, won: 0, lost: 0, pushed: 0 } };
-const say = (over) => boardWords({ ...base, ...over });
-
-test('before anything is known, and on an empty date', () => {
-  assert.equal(say({ loaded: false }).head, 'Loading the slate.');
-  assert.equal(say({ games: 0 }).head, 'No games on this date.');
+test('the Overview says in one sentence what there is to act on', () => {
+  assert.equal(overviewHead({ loaded: false }), 'Loading the slate.');
+  assert.equal(overviewHead({ loaded: true, live: 23, on: [{ call: 'Over 157.5', name: 'Richmond at East Carolina' }] }), '1 signal standing. Over 157.5, Richmond at East Carolina.');
+  assert.equal(overviewHead({ loaded: true, live: 23, on: [], near: { name: 'A at B', dev: 1.72 } }), '23 live markets, no signal standing. Closest: A at B, 1.7 deviations.');
+  assert.equal(overviewHead({ loaded: true, live: 0, on: [], ahead: { n: 4, when: 'Sun, Dec 27, 1:00 PM' } }), 'No live markets. 4 games next, from Sun, Dec 27, 1:00 PM.');
+  assert.equal(overviewHead({ loaded: true, live: 0, on: [] }), 'No live markets.');
 });
 
-test('before the first tip it gives the count and the time', () => {
-  const w = say({ ahead: 60 });
-  assert.equal(w.head, 'No games are underway. Sixty are on today’s board, the first at 6:00 PM.');
-  assert.equal(say({ ahead: 1 }).head, 'No games are underway. One is on today’s board, the first at 6:00 PM.');
-  assert.match(w.sub, /minute 4/);
+test('the chance of an alert rises with the deviation, is lower after halftime, and exists only where a signal can fire', () => {
+  for (const minute of [10, 25]) { const c = [-1, 0.5, 1.2, 1.7, 2.2, 2.7].map((d) => alertChance(d, minute)); assert.deepEqual(c, [...c].sort((a, b) => a - b)); }
+  for (const d of [1.2, 1.7, 2.2, 2.7]) assert.ok(alertChance(d, 25) < alertChance(d, 10));
+  for (const m of [3.9, 34.1, null]) assert.equal(alertChance(2.7, m), null);
+  assert.equal(alertChance(null, 10), null);
+  assert.deepEqual([null, 0.003, 0.01, 0.14, 0.52].map(chanceText), ['–', '<1%', '1%', '14%', '52%']);
 });
 
-test('with games live it leads with the totals that stand out of line, and says what that is', () => {
-  const live = { live: 14, readings: 300 }, g = (name, dev = 2.4, min = 3) => ({ name, dev, min });
-  const one = say({ ...live, on: [g('LSU at Arizona St')], signals: { n: 5, open: 2, won: 2, lost: 1, pushed: 0 } });
-  assert.equal(one.head, 'One total is out of line with the model: LSU at Arizona St.');
-  assert.match(one.sub, /^The sportsbook’s live total there has stood 2\.4 deviations from the model’s fair number for 3 minutes\. That is a disagreement between a model and a market, logged before the result is known\. It does not mean the market is wrong\. Today so far: 2 won, 1 lost, 1 waiting on a result\.$/);
-  assert.equal(say({ ...live, on: [g('A at B'), g('C at D')] }).head, 'Two totals are out of line with the model: A at B and C at D.');
-  assert.equal(say({ ...live, on: [g('A at B'), g('C at D'), g('E at F'), g('G at H')] }).head, 'Four games meet the signal criteria, led by A at B.');
-  assert.equal(say({ ...live, near: { name: 'Georgia St at FGCU', dev: 1.7 } }).head, 'A gap is building at Georgia St at FGCU.');
-  assert.equal(say({ ...live, near: { name: 'Georgia St at FGCU', dev: 1.1 } }).head, 'No material gaps across fourteen live games.');
-  assert.match(say({ ...live, near: { name: 'Georgia St at FGCU', dev: 1.1 } }).sub, /^A signal needs the three-minute average 2 deviations from fair, held for two minutes\. The closest game is Georgia St at FGCU, at 1\.1\./);
-  assert.equal(say({ ...live, live: 1 }).head, 'No material gap in the one live game.');
-  assert.doesNotMatch(say(live).sub, /Today so far/);
-  for (const w of [one, say(live), say({ ...live, near: { name: 'X at Y', dev: 1.7 } })]) assert.doesNotMatch(w.head + w.sub, /mispriced|wrong number|the market is wrong\b(?!\.)|lock|guarantee/i);
+test('the rule is shown as six tests, each with where the game stands on it', () => {
+  const on = confirmChecks({ dev: 3.36, held: 120, minute: 14.6, spread: -2.5, lead: -1, chance: 0.66, need: 0.595 }, RULES);
+  assert.deepEqual(on.map((c) => c.ok), [true, true, true, true, true, true]);
+  assert.deepEqual(on.map((c) => c.value), ['+3.36σ', '2:00', '14.6', '2.5', '1', '66%']);
+  assert.equal(on[5].text, 'Model chance 59.5% or more');
+  assert.equal(on[0].text, 'Deviation 2.0σ or more', 'the level named is the rule’s own');
+  // each test sits exactly where the rule puts it
+  const edge = (o) => confirmChecks({ dev: 2, held: 105, minute: 34, spread: 19.5, lead: 14, chance: 0.6, need: 0.6, ...o }, RULES).filter((c) => !c.ok).length;
+  assert.equal(edge({}), 0);
+  for (const o of [{ dev: 1.99 }, { held: 104 }, { minute: 34.1 }, { minute: 3.9 }, { spread: -20 }, { lead: 15 }, { chance: 0.599 }]) assert.equal(edge(o), 1, JSON.stringify(o));
+  assert.equal(confirmChecks({}, RULES).filter((c) => c.ok).length, 0, 'nothing known passes nothing');
 });
 
-test('a finished slate leads with its record', () => {
-  const w = say({ today: false, anyFinal: true, readings: 2646, signals: { n: 77, open: 0, won: 40, lost: 35, pushed: 2 } });
-  assert.equal(w.head, 'Wednesday’s slate: 77 signals, 40 won, 35 lost, 2 pushed.');
-  assert.match(w.sub, /were 1\.4 points apart on average\.$/);
-  assert.equal(say({ today: false, anyFinal: true, readings: 500 }).head, 'No signal was logged on Wednesday.');
-  assert.equal(say({ anyFinal: true, readings: 500, signals: { n: 8, open: 0, won: 5, lost: 3, pushed: 0 } }).head, 'The slate is final: 8 signals, 5 won, 3 lost.');
-  assert.equal(say({ anyFinal: true, readings: 500 }).head, 'The slate is final. No signal was logged.');
-  assert.match(say({ today: false, anyFinal: true, readings: 2646, afterFact: true, signals: { n: 77, open: 0, won: 42, lost: 32, pushed: 3 } }).sub, /scored after the fact, under a rule set later\.$/);
-  assert.doesNotMatch(w.sub, /after the fact/);
+test('a market says what it still needs, or why it cannot signal', () => {
+  assert.equal(whyNot({ dev: null }, RULES), 'Measuring. The average needs three minutes of readings.');
+  assert.equal(whyNot({ dev: -0.4 }, RULES), 'The market is above the model. Only overs signal.');
+  assert.equal(whyNot({ dev: 1.68 }, RULES), 'Needs 0.32σ more, held for two minutes.');
+  assert.equal(whyNot({ dev: 2.4, held: 58 }, RULES), 'Past the threshold. Held 0:58 of the 2:00 it needs.');
+  assert.match(whyNot({ dev: 2.4, held: 130 }, RULES), /the price leaves too little room/);
+  for (const b of ['noline', 'spread', 'early', 'late', 'lead', 'dark', 'stalled']) for (const w of blockWords(b, RULES)) assert.ok(w.length > 5, b);
+  assert.match(blockWords('spread', RULES)[1], /20 or more/); assert.deepEqual(blockWords('', RULES), ['', '']);
 });
 
-test('between sessions on the same day it says what is still to come', () => {
-  const w = say({ anyFinal: true, ahead: 12, readings: 400, signals: { n: 3, open: 0, won: 2, lost: 1, pushed: 0 } });
-  assert.equal(w.head, 'Three signals so far today: 2 won, 1 lost.');
-  assert.match(w.sub, /12 games are still to tip; the next is at 6:00 PM\.$/);
+test('a balance is never called more than its margin of error allows', () => {
+  assert.equal(proofWords(4.5, 11), 'Ahead, but not yet proof.');
+  assert.match(proofWords(23, 11), /more than chance alone/);
+  assert.equal(proofWords(-3, 11), 'Behind, within what chance can do.');
+  assert.match(proofWords(-23, 11), /^Behind by more/);
 });
 
-test('lines not yet recorded while games are live, or never recorded', () => {
-  assert.equal(say({ live: 3 }).head, 'Three games are underway. The first lines are coming in.');
-  assert.equal(say({ today: false, anyFinal: true }).head, 'No live lines were recorded for this slate.');
+test('games still to tip are grouped by start, with the stretch their first half can signal in', () => {
+  const at = (hm) => `2026-12-27T${hm}:00Z`, G = windowsOf([{ start: at('20:00'), name: 'C' }, { start: at('19:00'), name: 'A' }, { start: at('19:05'), name: 'B' }, { start: 'nonsense', name: 'X' }]);
+  assert.deepEqual(G.map((g) => g.games.map((x) => x.name)), [['A', 'B'], ['C']]);
+  assert.equal(G[0].from - G[0].at, 6 * 60000); assert.equal(G[0].to - G[0].at, 47 * 60000);
+});
+
+test('deviations and held times are written one way', () => {
+  assert.deepEqual([3.361, -0.129, null].map(sigma), ['+3.36σ', '−0.13σ', '–']);
+  assert.deepEqual([0, 58.9, 125].map(mss), ['0:00', '0:58', '2:05']);
 });
 
 test('an open signal says whether it can still be bet', () => {
@@ -79,21 +85,6 @@ test('how long ago a signal fired', () => {
   assert.equal(agoWords(4000), '');
 });
 
-test('with the record beside the headline, the live standfirst stays to the day', async () => {
-  const { boardWords, watchWords } = await import('../js/words.js');
-  const base = { loaded: true, today: true, weekday: 'Tuesday', games: 40, live: 3, ahead: 20, nextTip: '6:00 PM', anyFinal: true, readings: 200, apart: 1.1, firstMinute: 4, afterFact: false, signals: { n: 2, open: 1, won: 1, lost: 0, pushed: 0 } };
-  assert.equal(boardWords({ ...base, record: true }).sub, 'A signal needs the three-minute average 2 deviations from fair, held for two minutes. Today so far: 1 won, 0 lost, 1 waiting on a result.');
-  assert.match(boardWords({ ...base, record: false }).sub, /1\.1 points apart/);
-  assert.deepEqual(watchWords({ dev: 1.72, lean: 1.5, book: 142.5, fair: 145.6 }), { side: 'over', on: true, text: 'On watch for the over: book 142.5, fair 145.6' });
-  assert.deepEqual(watchWords({ dev: -1.2, lean: 1.5, book: 150.5, fair: 148.9 }), { side: 'under', on: false, text: 'Leaning to the under: book 150.5, fair 148.9' });
-  // two deviations out: what is left is the two-minute hold
-  const far = { dev: 2.3, lean: 1.5, buy: 2, hold: 105, book: 142.5, fair: 146.0 };
-  assert.equal(watchWords({ ...far, run: 60 }).text, 'Building on the over, 1 of 2 minutes: book 142.5, fair 146.0');
-  assert.equal(watchWords({ ...far, run: 0 }).text, 'Building on the over, 0 of 2 minutes: book 142.5, fair 146.0');
-  assert.equal(watchWords({ ...far, dev: -2.3, run: 250 }).text, 'Held 4 min on the under, not a bet at this line and price: book 142.5, fair 146.0');
-  assert.equal(watchWords({ ...far, run: null }).text, 'On watch for the over: book 142.5, fair 146.0');
-});
-
 test('the bet button says the bet, and how far the line can move against it', async () => {
   const { betWords } = await import('../js/words.js');
   const book = { key: 'book', name: 'Sportsbook' };
@@ -112,6 +103,7 @@ test('the rule is said in one line, for the rule of the slate in view', async ()
   assert.equal(ruleLine({ version: '2026-11-22.1', since: 'Nov 22', dev: 1.46 }),
     'Signal rule on this slate (since Nov 22): three-minute average gap of 2 deviations (2.9 points that day), logged when first reached, minutes 4 to 34, and the model’s chance at least 5 points over the price’s break-even.');
   assert.match(ruleLine({ version: now.version, since: 'Nov 25', before: true }), /^From before the record began, and judged afterwards under the rule now in force: overs only, three-minute average gap of 2 deviations, held 2 minutes/);
+  assert.match(ruleLine({ version: now.version, since: 'Dec 6', current: true, today: false, dev: 1.25 }), /2\.5 points that day/, 'a past slate under the rule still in force');
   assert.equal(ruleLine({ version: 'nope' }), '');
 });
 

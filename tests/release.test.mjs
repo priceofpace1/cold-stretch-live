@@ -19,3 +19,17 @@ test('the page and every module import carry the same release number', () => {
 test('every module the page imports exists', () => {
   for (const f of scripts) for (const m of read(`js/${f}`).matchAll(/from '\.\/([^'?]+)/g)) assert.ok(scripts.includes(m[1]), `${f} imports ${m[1]}`);
 });
+
+test('every element the scripts reach for by name is on the page, once', () => {
+  const app = read('js/app.js'), ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, 'an id is used twice');
+  const made = new Set([...app.matchAll(/\.id = '([^']+)'/g)].map((m) => m[1])); // built by the script itself
+  for (const [, id] of app.matchAll(/\$\('#([a-z0-9-]+)/g)) assert.ok(ids.includes(id) || made.has(id), `#${id} is not on the page`);
+});
+
+test('every file the page and the stylesheet name exists', () => {
+  const css = read('css/app.css');
+  const files = [...html.matchAll(/(?:href|src)="((?:css|js|fonts|icons|vendor)\/[^"?]+)/g), ...css.matchAll(/url\("\.\.\/([^"]+)"\)/g)].map((m) => m[1]);
+  assert.ok(files.length >= 6);
+  for (const f of files) assert.ok(readFileSync(new URL(`../${f}`, import.meta.url)).length > 0, f);
+});

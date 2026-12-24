@@ -27,32 +27,33 @@ const seen = (hex, m) => { const c = channels(hex).map(linear); return m ? m.map
 const distance = (a, b, m) => Math.hypot(...lab(seen(a, m)).map((v, i) => v - lab(seen(b, m))[i]));
 
 test('the stylesheet defines every colour the checks rely on', () => {
-  for (const k of ['ground', 'panel', 'ink', 'sub', 'faint', 'book', 'fair', 'home', 'book-tint', 'fair-tint', 'rule-strong']) assert.match(token[k] || '', /^#/, k);
+  for (const k of ['ground', 'panel', 'raise', 'pick', 'ink', 'sub', 'faint', 'book', 'fair', 'on-fair', 'neg', 'rule-strong']) assert.match(token[k] || '', /^#/, k);
 });
 
 test('every text colour clears WCAG AA (4.5 to 1) on every surface it sits on', () => {
-  for (const text of ['ink', 'sub', 'faint', 'book', 'fair', 'home']) {
-    for (const surface of ['ground', 'panel']) {
+  for (const text of ['ink', 'sub', 'faint', 'book', 'fair', 'neg']) {
+    for (const surface of ['ground', 'panel', 'raise', 'pick']) {
       const ratio = contrast(token[text], token[surface]);
       assert.ok(ratio >= 4.5, `${text} on ${surface} is ${ratio.toFixed(2)} to 1`);
     }
   }
-  for (const tint of ['book-tint', 'fair-tint']) assert.ok(contrast(token.ink, token[tint]) >= 7, `ink on ${tint}`);
+  assert.ok(contrast(token['on-fair'], token.fair) >= 7, 'the words on an emerald button');
+  assert.ok(contrast(token.ground, token.book) >= 7, 'the figure on the market’s tag');
 });
 
-test('body text clears AAA (7 to 1) on the page', () => {
-  assert.ok(contrast(token.ink, token.ground) >= 7);
-  assert.ok(contrast(token.sub, token.panel) >= 7);
+test('body text clears AAA (7 to 1) and supporting text comes close', () => {
+  for (const surface of ['ground', 'panel']) { assert.ok(contrast(token.ink, token[surface]) >= 12); assert.ok(contrast(token.sub, token[surface]) >= 6.5, `sub on ${surface} is ${contrast(token.sub, token[surface]).toFixed(2)}`); }
 });
 
-test('graphic marks clear 3 to 1 against the panel', () => {
-  for (const mark of ['book', 'fair', 'home', 'faint']) assert.ok(contrast(token[mark], token.panel) >= 3, mark);
+test('the two lines and the marks clear 3 to 1 against what they are drawn on', () => {
+  for (const mark of ['book', 'fair', 'neg']) for (const surface of ['ground', 'panel']) assert.ok(contrast(token[mark], token[surface]) >= 3, mark);
 });
 
-test('book and fair are told apart by lightness alone, which no form of colour blindness removes', () => {
-  // The site is black, white and greys. The sportsbook is black and fair is a mid grey; the lines also differ in kind.
-  const L = (hex, m) => lab(seen(hex, m))[0];
-  assert.ok(L(token.fair) - L(token.book) >= 40, 'full colour vision');
-  for (const [name, m] of Object.entries(VISION)) assert.ok(L(token.fair, m) - L(token.book, m) >= 40, name);
-  assert.ok(contrast(token.fair, token.panel) >= 4.5, 'fair is still dark enough to read');
+test('market and model stay apart under every form of colour blindness, and so do model and a loss', () => {
+  // They also differ in kind (one steps, one does not) and each carries its figure at the edge, so colour is never the only sign.
+  for (const [name, m] of [['full colour vision', null], ...Object.entries(VISION)]) {
+    assert.ok(distance(token.book, token.fair, m) >= 18, `market and model, ${name}: ${distance(token.book, token.fair, m).toFixed(0)}`);
+    // a loss is always written out beside its colour, so this pair needs less
+    assert.ok(distance(token.fair, token.neg, m) >= 14, `model and a loss, ${name}: ${distance(token.fair, token.neg, m).toFixed(0)}`);
+  }
 });

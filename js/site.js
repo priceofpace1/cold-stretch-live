@@ -3,6 +3,7 @@
 
 export const SITE = {
   name: 'The Price of Pace',
+  short: 'Price of Pace', // the name in the header, where room is short
   tagline: 'College basketball live totals, measured against a fair number',
 
   // Address the recorder's files are served from, ending in a slash.

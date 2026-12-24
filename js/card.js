@@ -30,8 +30,8 @@ export function cardModel(d) {
   };
 }
 
-const INK = '#000000', SUB = '#444444', RULE = '#D6D6D6', GROUND = '#FFFFFF', PANEL = '#FFFFFF', BOOK = '#000000', FAIR = '#6B6B6B'; // the site's black, white and greys
-const SANS = '"IBM Plex Sans", "Helvetica Neue", Arial, sans-serif', SERIF = '"Inria Serif", Georgia, serif';
+const INK = '#E3E9F2', SUB = '#93A1B5', RULE = '#1F2B3E', GROUND = '#0B1220', BOOK = '#B9C5D6', FAIR = '#4DB892', NEG = '#D9736C'; // the site's own colours
+const SANS = 'Geist, "Helvetica Neue", Arial, sans-serif', MONO = '"Geist Mono", ui-monospace, Menlo, monospace';
 
 /** Lines of text no wider than `max`, broken at spaces. */
 function wrap(ctx, text, max) {
@@ -51,21 +51,22 @@ export function drawCard(canvas, m) {
   const text = (s, x, y, font, color = INK, align = 'left') => { c.font = font; c.fillStyle = color; c.textAlign = align; c.fillText(s, x, y); };
   const rule = (y, color = RULE, w = 2) => { c.strokeStyle = color; c.lineWidth = w; c.setLineDash([]); c.beginPath(); c.moveTo(X, y); c.lineTo(R, y); c.stroke(); };
 
-  text(m.site, X, 124, `600 50px ${SERIF}`);
-  text(m.day, R, 124, `400 30px ${SANS}`, SUB, 'right');
-  rule(156, INK, 3);
+  c.strokeStyle = FAIR; c.lineWidth = 7; c.lineJoin = 'miter'; c.beginPath(); c.moveTo(X, 122); c.lineTo(X + 27, 122); c.lineTo(X + 27, 90); c.lineTo(X + 62, 90); c.stroke(); // the mark
+  text(m.site, X + 84, 124, `600 42px ${SANS}`);
+  text(m.day, R, 122, `400 30px ${SANS}`, SUB, 'right');
+  rule(160);
 
   let y = 232;
   text(m.game, X, y, `500 38px ${SANS}`, SUB);
   const big = m.calls.length === 1;
   for (const call of m.calls) {
     y += big ? 124 : 96;
-    const size = big ? 104 : 72;
-    c.font = `500 ${size}px ${SERIF}`;
-    const fits = c.measureText(`${call.call}. ${call.result}.`).width <= R - X;
-    text(`${call.call}.`, X, y, `500 ${size}px ${SERIF}`);
-    if (fits) text(`${call.result}.`, X + c.measureText(`${call.call}. `).width, y, `500 ${size}px ${SERIF}`, INK);
-    else { y += size; text(`${call.result}.`, X, y, `500 ${size}px ${SERIF}`, INK); }
+    const size = big ? 92 : 64, tone = call.result === 'Won' ? FAIR : call.result === 'Lost' ? NEG : INK;
+    c.font = `600 ${size}px ${SANS}`;
+    const fits = c.measureText(`${call.call}  ${call.result}`).width <= R - X;
+    text(call.call, X, y, `600 ${size}px ${SANS}`);
+    if (fits) text(call.result, R, y, `600 ${size}px ${SANS}`, tone, 'right');
+    else { y += size; text(call.result, X, y, `600 ${size}px ${SANS}`, tone); }
     y += big ? 56 : 46;
     text(`${call.when}.`, X, y, `400 30px ${SANS}`, SUB);
   }
@@ -77,19 +78,19 @@ export function drawCard(canvas, m) {
   const pts = m.points, vals = pts.flatMap((p) => [p.book, p.fair]).concat([m.total], m.calls.map((k) => k.line));
   const lo = Math.floor((Math.min(...vals) - 3) / 5) * 5, hi = Math.ceil((Math.max(...vals) + 3) / 5) * 5;
   const px = (t) => left + (right - left) * (t / 40), py = (v) => bottom - (bottom - top) * ((v - lo) / (hi - lo || 1));
-  text('Sportsbook live total', left + 54, top - 40, `400 26px ${SANS}`, SUB);
+  text('Market total', left + 54, top - 40, `400 26px ${SANS}`, SUB);
   c.strokeStyle = BOOK; c.lineWidth = 5; c.beginPath(); c.moveTo(left, top - 49); c.lineTo(left + 40, top - 49); c.stroke();
-  const second = left + 54 + c.measureText('Sportsbook live total').width + 44;
-  text('Fair number', second + 54, top - 40, `400 26px ${SANS}`, SUB);
+  const second = left + 54 + c.measureText('Market total').width + 44;
+  text('Model projection', second + 54, top - 40, `400 26px ${SANS}`, SUB);
   c.strokeStyle = FAIR; c.beginPath(); c.moveTo(second, top - 49); c.lineTo(second + 40, top - 49); c.stroke();
   const step = hi - lo > 40 ? 10 : 5;
   for (let v = lo; v <= hi; v += step) {
     c.strokeStyle = RULE; c.lineWidth = 1.5; c.setLineDash([]); c.beginPath(); c.moveTo(left, py(v)); c.lineTo(right, py(v)); c.stroke();
-    text(String(v), left - 16, py(v) + 9, `400 24px ${SANS}`, SUB, 'right');
+    text(String(v), left - 16, py(v) + 9, `400 24px ${MONO}`, SUB, 'right');
   }
   c.strokeStyle = RULE; c.beginPath(); c.moveTo(px(20), top); c.lineTo(px(20), bottom); c.stroke();
   for (const [t, label, align] of [[0, 'Tip', 'left'], [20, 'Half', 'center'], [40, 'Final', 'right']]) text(label, px(t), bottom + 40, `400 24px ${SANS}`, SUB, align);
-  c.strokeStyle = INK; c.lineWidth = 2.5; c.setLineDash([10, 8]); c.beginPath(); c.moveTo(left, py(m.total)); c.lineTo(right, py(m.total)); c.stroke(); c.setLineDash([]);
+  c.strokeStyle = SUB; c.lineWidth = 2.5; c.setLineDash([10, 8]); c.beginPath(); c.moveTo(left, py(m.total)); c.lineTo(right, py(m.total)); c.stroke(); c.setLineDash([]);
   const line = (key, color) => {
     c.strokeStyle = color; c.lineWidth = 5; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath();
     pts.forEach((p, i) => { const fn = i && p.t - pts[i - 1].t <= 4 ? 'lineTo' : 'moveTo'; c[fn](px(p.t), py(p[key])); }); // a long hole in the readings is left as a hole
@@ -101,8 +102,7 @@ export function drawCard(canvas, m) {
   c.strokeText(`Final ${m.total}`, left + 10, py(m.total) - 14); c.fillStyle = INK; c.fillText(`Final ${m.total}`, left + 10, py(m.total) - 14);
   for (const k of m.calls) {
     const x = px(k.t), yy = py(k.line);
-    c.fillStyle = PANEL; c.beginPath(); c.arc(x, yy, 15, 0, 7); c.fill();
-    c.fillStyle = INK; c.beginPath(); c.arc(x, yy, 10, 0, 7); c.fill();
+    c.fillStyle = GROUND; c.strokeStyle = FAIR; c.lineWidth = 5; c.beginPath(); c.arc(x, yy, 11, 0, 7); c.fill(); c.stroke();
     const label = `${k.side} ${f1(k.line)}`, onRight = x < (left + right) / 2;
     c.font = `600 26px ${SANS}`; c.lineWidth = 8; c.strokeStyle = GROUND; c.textAlign = onRight ? 'left' : 'right';
     const ly = yy + (k.side === 'Over' ? 46 : -26);
