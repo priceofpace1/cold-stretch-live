@@ -627,3 +627,8 @@ html.gated .skip, html.gated .mast, html.gated main, html.gated body > footer { 
   .nav { gap: 16px; }
 }
 @media print { .mast, .bar, .notices { display: none; } }
+
+/* Performance: the method now, first */
+.pf-now .stats { padding: 10px 0 12px; border-bottom: 0; max-width: 720px; }
+.pf-now .stats > div:first-child { padding-left: 0; }
+@media (max-width: 759px) { .pf-now .stats > div:first-child { padding-left: 12px; } }

@@ -6,7 +6,7 @@ export const RULES = Object.freeze({
   // moves the fair number 2.3 points a minute, so a single reading is mostly timing.
   // One deviation is the standard deviation of that average in points (about 1.2 for a game total), measured on
   // completed slates. It does not shrink late in the game; what a point is worth does, and the chance test covers that.
-  buyDev: 2, // deviations the average needs for a signal
+  buyDev: 2.5, // deviations the average needs for a signal
   leanDev: 1.5, // the watch tier
   margin: 0.05, // and the chance must beat the price's break-even by this much
   windowSec: 180, // seconds averaged
@@ -30,9 +30,12 @@ export const RULES = Object.freeze({
   // oversSince, so the overs from that date on are read as one record.
   sides: Object.freeze(['Over']),
   oversSince: '20261125',
+  // The method now: the first slate it is scored on, and how many graded signals its test runs for. Its record starts at
+  // nothing on that date; every earlier version keeps its own, under Earlier versions on the Performance page.
+  methodSince: '20261228', testOf: 30,
   markets: Object.freeze(['total']), // a signal fires on the game total alone
   firstMinute: 4, // signals only between these elapsed minutes
-  lastMinute: 34,
+  lastMinute: 20, // and before this one: the first half only. Halftime itself reads as minute 20 and is out
   blowoutLead: 15, // no signals at or beyond this lead
   blowoutSpread: 20, // or this pregame spread
   coast: 2, // points taken off a heavy favourite's rest-of-game estimate where the spread is that wide (recorder/record.py COAST)
@@ -50,6 +53,7 @@ export const RULE_HISTORY = Object.freeze([
   { since: '20261122', version: '2026-11-22.1', change: 'Signals stop at minute 34, not 38: the model knows nothing of fouling and clock play. An average needs three readings of its own covering two and a half minutes, and the recorder keeps a reading every 30 seconds. Team totals are dropped: their lines were implied from the total and spread, and their price was an estimate.' },
   { since: '20261125', version: '2026-11-25.1', change: 'No signal on a stalled score feed: when the game clock has stood for five minutes, when four points have gone up or the sportsbook total has moved four points while it stood, or when a game is first seen already standing still. Signals logged on such readings before this date are marked and left out of the headline record. A signal now waits for its gap to hold: the three-minute average must stay two deviations out for a further two minutes, and the signal is logged at the line and price showing then. On the slates recorded through November 24, signals that had held two minutes won 22 of 31, and the others were close to break-even. The rule was installed at about 8 PM Central on November 24, during that slate, and no further signal was logged for it.' },
   { since: '20261206', version: '2026-12-06.1', change: 'Unders dropped: the rule calls overs only. The test for an over is unchanged, so the overs logged since November 25 and those logged from this date are read as one record. Unders logged before this date are no longer shown or counted.' },
+  { since: '20261228', version: '2026-12-28.1', change: 'One threshold for signals and alerts: 2.5 deviations, held two minutes, first half only. On the 37 slates to December 23, replayed, such overs won 32 and lost 13; every other over the old rule called won 62 and lost 59. The change was made on those results, before the review planned at 150 signals (139 were graded), so the record starts again from nothing and the earlier one is kept beside it.' },
 ]);
 
 /**
@@ -88,7 +92,7 @@ export function signalNow(s, row) {
   if (s.market === 'total' && quoted == null) return { state: 'none' };
   const price = quoted == null ? -115 : quoted, chance = s.side === 'Over' ? m.over : 1 - m.over, need = breakEven(price) + RULES.margin;
   const base = { line: m.line, price, quoted: quoted != null, chance, need, moved: m.line !== s.line };
-  if (!row.eligible) return { ...base, state: 'off', why: row.t > RULES.lastMinute ? 'late' : 'lopsided' };
+  if (!row.eligible) return { ...base, state: 'off', why: row.t >= RULES.lastMinute ? 'late' : 'lopsided' };
   return { ...base, state: chance >= need ? 'on' : 'gone' };
 }
 
@@ -254,7 +258,7 @@ export function createModel(json) {
     // Lopsided: a pregame spread or a lead past the limits. Signals are off there, because across three seasons the fair
     // number ran about a point high in games with a 20-point spread. opts.lopsided judges only those readings instead,
     // which is how the "had signals been on" comparison is kept.
-    const inWindow = t >= RULES.firstMinute && t <= RULES.lastMinute;
+    const inWindow = t >= RULES.firstMinute && t < RULES.lastMinute;
     const lopsided = Math.abs(awayPts - homePts) >= RULES.blowoutLead || Math.abs(pre[1]) >= RULES.blowoutSpread;
     const eligible = inWindow && (opts.lopsided ? lopsided : !lopsided);
     const markets = {};

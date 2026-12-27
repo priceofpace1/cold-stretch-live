@@ -64,12 +64,12 @@
     <p class="gate-note" role="alert" id="gate-boot"></p>
     <section class="gate-record" aria-labelledby="gate-record-title">
       <div class="gate-bar">
-        <h2 id="gate-record-title">The record</h2>
+        <h2 id="gate-record-title">Results by version</h2>
         <button type="button" id="gate-method-link">How we grade</button>
       </div>
       <div class="gate-bar gate-meta">
         <span>Game totals, overs only, <span id="gate-scope"></span></span>
-        <label id="gate-filter">Rule period <select id="gate-period" disabled><option value="">All periods</option></select></label>
+        <label id="gate-filter">Version <select id="gate-period" disabled><option value="">Every version</option></select></label>
       </div>
       <dl class="gate-figs" id="gate-figs" aria-busy="true">
         <div><dt>Record</dt><dd id="gate-rec">–</dd></div>
@@ -167,7 +167,7 @@
   <section id="view-board">
     <h1 class="sr" id="lead-head">Loading the slate.</h1>
     <aside class="primer" id="primer" aria-label="How to read this site" hidden>
-      <p><b>Market</b> is the sportsbook’s live total. <b>Model</b> is what the score and the clock say it should be. <b>Deviation</b> is the gap between them, averaged over three minutes. Past 2σ for two minutes, the over is logged as a signal and graded on the final score.</p>
+      <p><b>Market</b> is the sportsbook’s live total. <b>Model</b> is what the score and the clock say it should be. <b>Deviation</b> is the gap between them, averaged over three minutes. Past 2.5σ for two minutes in the first half, the over is a signal: it goes to phones and is graded on the final score.</p>
       <p class="primer-foot"><button type="button" class="key is-primary" id="primer-ok">Got it</button><a href="#/about">Full method</a></p>
     </aside>
     <dl class="stats" id="ov-stats"></dl>
@@ -212,7 +212,7 @@
                 <p class="note" id="cf-note"></p>
               </section>
               <section class="pane" id="mp-track">
-                <div class="pane-h"><h3>Track record</h3><span id="tr-since"></span></div>
+                <div class="pane-h"><h3>This method</h3><span id="tr-since"></span></div>
                 <dl class="kv" id="tr-kv"></dl>
                 <p class="note" id="tr-say"></p>
               </section>
@@ -221,9 +221,11 @@
         </div>
         <div id="ov-quiet" hidden>
           <section class="pane-x" aria-labelledby="eq-h">
-            <div class="pane-h"><h2 id="eq-h">Units won, every signal in order</h2><a href="#/record">Performance</a></div>
-            <div class="equity" id="equity"></div>
-            <p class="note" id="equity-read"></p>
+            <div class="pane-h"><h2 id="eq-h">What counts as a signal</h2><span id="mt-n"></span></div>
+            <div class="meter" id="mt-meter"><b></b></div>
+            <p class="say">The model sits 2.5σ above the market and stays there two minutes, in the first half. Take the over at the line shown or lower.</p>
+            <p class="note" id="mt-say"></p>
+            <p class="note"><a href="#/record">How it compares with other triggers</a></p>
           </section>
           <section class="pane-x" id="last-block" aria-labelledby="last-h" hidden>
             <div class="pane-h"><h2 id="last-h">Last slate</h2><span id="last-sum"></span></div>
@@ -355,16 +357,15 @@
 
   <section id="view-record" hidden>
     <h1 class="sr" id="rec-head">Performance</h1>
-    <dl class="stats" id="pf-stats"></dl>
-    <section class="pane-x" id="units-block" aria-labelledby="units-h" hidden>
-      <div class="pane-h"><h2 id="units-h">Units won, every signal in order</h2><span class="tabs" id="rec-range" role="group" aria-label="Dates"></span></div>
-      <div class="equity" id="units"></div>
-      <p class="note" id="units-read"></p>
-      <p class="say" id="units-sum"></p>
+    <section class="pane-x pf-now" aria-labelledby="pf-h">
+      <div class="pane-h"><h2 id="pf-h">Current method</h2></div>
+      <p class="say">Over, when the model holds 2.5σ above the market for two minutes in the first half.</p>
+      <dl class="stats" id="pf-stats"></dl>
+      <p class="note" id="pf-say"></p>
     </section>
     <div class="cols cols-32">
       <section class="pane-x" id="sep-block" aria-labelledby="sep-h">
-        <div class="pane-h"><h2 id="sep-h">What separates good signals</h2><span id="sep-n"></span></div>
+        <div class="pane-h"><h2 id="sep-h">How the triggers compare</h2><span id="sep-n"></span></div>
         <table class="data is-sep">
           <thead><tr><th>Trigger</th><th class="r">Sample</th><th class="r">Record</th><th class="r">Won</th><th class="r">Units per bet</th></tr></thead>
           <tbody id="sep-rows"></tbody>
@@ -378,14 +379,6 @@
       </section>
     </div>
     <div class="cols cols-32">
-      <section class="pane-x" id="rule-block" aria-labelledby="rule-h">
-        <div class="pane-h"><h2 id="rule-h">The record under each rule</h2></div>
-        <table class="data first-wraps drop-46">
-          <thead><tr><th>Rule</th><th class="r">Signals</th><th class="r">Won–lost</th><th class="r">Win rate</th><th class="r">Units</th><th class="r">Open</th></tr></thead>
-          <tbody id="rule-rows"></tbody>
-        </table>
-        <p class="note" id="r-faults" hidden></p>
-      </section>
       <section class="pane-x" id="moves-block" aria-labelledby="moves-h" hidden>
         <div class="pane-h"><h2 id="moves-h">Did the market move toward the model?</h2></div>
         <dl class="kv">
@@ -396,6 +389,22 @@
         <p class="note" id="m-note"></p>
       </section>
     </div>
+    <details class="fold" id="rule-block" hidden><summary>Earlier versions and their records</summary><div class="fold-body">
+      <p class="note">The method has changed as results came in, so these are separate records and say little about the one now. None is edited or removed.</p>
+      <div class="sheet">
+        <table class="first-wraps drop-46">
+          <thead><tr><th>Version</th><th class="r">Signals</th><th class="r">Won–lost</th><th class="r">Win rate</th><th class="r">Units</th><th class="r">Open</th></tr></thead>
+          <tbody id="rule-rows"></tbody>
+        </table>
+      </div>
+      <p class="note" id="r-faults" hidden></p>
+      <div id="units-block" hidden>
+        <div class="pane-h"><h3 id="units-h">Units, every signal in order</h3><span class="tabs" id="rec-range" role="group" aria-label="Dates"></span></div>
+        <div class="equity" id="units"></div>
+        <p class="note" id="units-read"></p>
+        <p class="note" id="units-sum"></p>
+      </div>
+    </div></details>
     <p class="say rec-proof"><span id="rec-proof" hidden>Every signal is published to a public log within seconds of firing, where <a id="rec-proof-link" target="_blank" rel="noopener">its history can be checked</a>. </span>Unders were dropped on December 5 and are not counted. <a href="#/about">Full method</a>. <button type="button" class="link" data-share="record">Share this page</button></p>
     <details class="fold" id="line-block" hidden><summary>How much the line matters</summary><div class="fold-body">
       <p class="note">The same signals at the same prices, graded as if every line had moved against the bet before it was taken. A signal is worth acting on at the line logged or better, and not much past it.</p>

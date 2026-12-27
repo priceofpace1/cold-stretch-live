@@ -19,8 +19,8 @@ export function overviewHead(d) {
  */
 const CHANCE = Object.freeze({ first: [[1, 0.004], [1.5, 0.01], [2, 0.04], [2.5, 0.14], [Infinity, 0.52]], later: [[1.5, 0.003], [2, 0.02], [2.5, 0.08], [Infinity, 0.46]] });
 export function alertChance(dev, minute) {
-  if (dev == null || !(minute >= 4 && minute <= 34)) return null;
-  return (minute < 20 ? CHANCE.first : CHANCE.later).find(([below]) => dev < below)[1];
+  if (dev == null || !(minute >= 4 && minute < 20)) return null;
+  return CHANCE.first.find(([below]) => dev < below)[1];
 }
 export const chanceText = (p) => (p == null ? '–' : p < 0.0095 ? '<1%' : `${Math.round(100 * p)}%`);
 
@@ -37,7 +37,7 @@ export function confirmChecks(d, r) {
   return [
     { text: `Deviation ${r.buyDev.toFixed(1)}σ or more`, value: sigma(d.dev), ok: has(d.dev) && d.dev >= r.buyDev },
     { text: `Held ${r.holdSec / 60} minutes`, value: has(d.held) ? mss(d.held) : '0:00', ok: has(d.held) && d.held >= r.holdSec - r.holdSlackSec },
-    { text: `Between minutes ${r.firstMinute} and ${r.lastMinute}`, value: has(d.minute) ? d.minute.toFixed(1) : '–', ok: has(d.minute) && d.minute >= r.firstMinute && d.minute <= r.lastMinute },
+    { text: `First half, from minute ${r.firstMinute}`, value: has(d.minute) ? d.minute.toFixed(1) : '–', ok: has(d.minute) && d.minute >= r.firstMinute && d.minute < r.lastMinute },
     { text: `Pregame spread under ${r.blowoutSpread}`, value: has(d.spread) ? Math.abs(d.spread).toFixed(1) : '–', ok: has(d.spread) && Math.abs(d.spread) < r.blowoutSpread },
     { text: `Lead under ${r.blowoutLead}`, value: has(d.lead) ? String(Math.abs(d.lead)) : '–', ok: has(d.lead) && Math.abs(d.lead) < r.blowoutLead },
     { text: has(d.need) ? `Model chance ${pct(d.need, 1)} or more` : 'Model chance over the price', value: has(d.chance) ? pct(d.chance) : '–', ok: has(d.chance) && has(d.need) && d.chance >= d.need },
@@ -50,7 +50,7 @@ export function blockWords(b, r) {
     noline: ['no pregame line', 'The sportsbook posted no pregame total, so there is nothing to measure this game against.'],
     spread: [`spread ${r.blowoutSpread} or more`, `Signals are off in games with a pregame spread of ${r.blowoutSpread} or more, where the model runs high.`],
     early: [`before minute ${r.firstMinute}`, `Signals start at minute ${r.firstMinute}.`],
-    late: [`past minute ${r.lastMinute}`, `Signals stop at minute ${r.lastMinute}, before fouling and clock play take over.`],
+    late: ['second half', 'Signals are first half only. After halftime a gap like this has not paid.'],
     lead: [`lead ${r.blowoutLead} or more`, `Signals are off while the lead is ${r.blowoutLead} or more. This game comes back if it tightens.`],
     dark: ['no live line', 'Paused. The sportsbook is not showing a live line; this resumes by itself when it does.'],
     stalled: ['score feed stalled', 'Paused. The score feed has stopped following the game; this resumes by itself when it does.'],
@@ -97,7 +97,7 @@ const price = (p) => `${p > 0 ? '+' : '−'}${Math.abs(p)}`;
  */
 export function signalWords(now, limits) {
   if (!now || now.state === 'none') return { text: 'No live line right now', on: false };
-  if (now.state === 'off') return { text: now.why === 'stalled' ? 'The score feed has stalled' : now.why === 'late' ? `Past minute ${limits.lastMinute}, where signals stop` : `Lead of ${limits.lead} or more, where signals are off`, on: false };
+  if (now.state === 'off') return { text: now.why === 'stalled' ? 'The score feed has stalled' : now.why === 'late' ? 'Past halftime, where signals stop' : `Lead of ${limits.lead} or more, where signals are off`, on: false };
   const line = now.line.toFixed(1);
   // The line named is the one showing now; the row above it carries the line the signal fired at.
   if (now.state === 'on') return { text: `Still on at ${line}${now.quoted ? ` (${price(now.price)})` : ''}`, on: true };
@@ -142,6 +142,7 @@ export const RULE_BRIEF = Object.freeze({
   '2026-11-22.1': 'the three-minute average gap 2 deviations out, logged the moment it got there, minutes 4 to 34, game totals only',
   '2026-11-25.1': 'the three-minute average gap 2 deviations out and held there 2 minutes, minutes 4 to 34, game totals only, nothing on a stalled score feed',
   '2026-12-06.1': 'overs only: the three-minute average gap 2 deviations out on the over and held there 2 minutes, minutes 4 to 34, game totals only, nothing on a stalled score feed',
+  '2026-12-28.1': 'overs only: the three-minute average gap 2.5 deviations out on the over and held there 2 minutes, first half only',
 });
 /** The same rules as the board says them: shorter, with the distance in points where the day's deviation is known. */
 const RULE_SHORT = Object.freeze({
@@ -149,6 +150,7 @@ const RULE_SHORT = Object.freeze({
   '2026-11-22.1': (pts) => `three-minute average gap of 2 deviations${pts}, logged when first reached, minutes 4 to 34`,
   '2026-11-25.1': (pts) => `three-minute average gap of 2 deviations${pts}, held 2 minutes, minutes 4 to 34`,
   '2026-12-06.1': (pts) => `overs only, three-minute average gap of 2 deviations${pts}, held 2 minutes, minutes 4 to 34`,
+  '2026-12-28.1': (pts) => `overs only, three-minute average gap of 2.5 deviations${pts}, held 2 minutes, first half only`,
 });
 export function ruleLine(d) {
   const short = RULE_SHORT[d.version];

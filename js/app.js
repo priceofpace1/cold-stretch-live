@@ -42,7 +42,7 @@ const timeLabel = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric
 const today = () => slateOf(Date.now());
 
 const S = {
-  view: 'board', date: today(), sel: null, pick: null, auto: null, ahead: null, market: 'total', filter: 'all', sort: { key: 'near', dir: -1 }, sparkW: 0, cursor: -1, rec: { range: 'now' },
+  view: 'board', date: today(), sel: null, pick: null, auto: null, ahead: null, market: 'total', filter: 'all', sort: { key: 'near', dir: -1 }, sparkW: 0, cursor: -1, rec: { range: 'all' },
   games: new Map(), recorded: new Map(), recordedAt: null, ledger: [], tier: null, moves: null, index: [],
   model: null, scoresAt: 0, error: null, polls: 0, busy: false, memo: new Map(), yardDay: null, ladder: [],
   allLedger: false, allNext: false, // show the whole ledger, every game still to tip
@@ -277,7 +277,7 @@ function series(g, k = 'total') {
  * A market's readings up to the minute signals stop. Past it the fair number means little (fouling, the clock, and a book
  * that starts pricing overtime in a tied game), so the small charts and their summaries end there.
  */
-const inWindow = (g, k = 'total') => series(g, k).filter((p) => p.t <= RULES.lastMinute);
+const inWindow = (g, k = 'total') => series(g, k).filter((p) => p.t <= RULES.measureTo);
 
 /** True when no signal can fire in this game at all: the pregame spread is past the limit. */
 const wideSpread = (g) => { const pre = preOf(g); return !!pre && Math.abs(pre[1]) >= RULES.blowoutSpread; };
@@ -352,7 +352,7 @@ const byNearness = (list) => list.map((g) => ({ g, n: nearnessOf(g) })).sort((a,
 /** Which games each filter keeps. Eligible: a signal could fire there now, or could have on a finished slate. Signals: one was logged. */
 const FILTERS = {
   all: () => true,
-  eligible: (g) => (g.state === 'in' ? !!(standing(g) || {}).eligible : !wideSpread(g) && series(g).some((p) => !p.off && p.t >= RULES.firstMinute && p.t <= RULES.lastMinute)),
+  eligible: (g) => (g.state === 'in' ? !!(standing(g) || {}).eligible : !wideSpread(g) && series(g).some((p) => !p.off && p.t >= RULES.firstMinute && p.t < RULES.lastMinute)),
   signals: (g) => signalsOf(g).some((x) => x.market === 'total' && !x.fault),
 };
 
@@ -651,7 +651,7 @@ const units1 = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(
 function blockOf(g, st) {
   if (!st) return 'noline';
   if (Math.abs(st.pre[1]) >= RULES.blowoutSpread) return 'spread';
-  if (g.minute > RULES.lastMinute) return 'late';
+  if (g.minute >= RULES.lastMinute) return 'late';
   if (Math.abs(g.away.pts - g.home.pts) >= RULES.blowoutLead) return 'lead';
   if (g.minute < RULES.firstMinute) return 'early';
   if (!st.fresh || st.markets.total.line == null) return 'dark';
@@ -714,7 +714,7 @@ function renderPanel(g) {
   // A finished game is read at the last reading inside the signal window: past it the model's number means little.
   const inside = post ? inWindow(g) : null, now = post ? inside[inside.length - 1] || null : f.now, dev = post ? (now ? now.avg : null) : f.dev;
   put($('#mp-gap'), now ? signed(now.gap) : '–'); $('#mp-gap-box').dataset.tone = now && now.gap < 0 ? 'neg' : now ? 'fair' : ''; $('#mp-gap-u').hidden = !now;
-  $('#mp-gap-l').textContent = post ? `Model vs. market at ${RULES.lastMinute}’` : 'Model vs. market';
+  $('#mp-gap-l').textContent = post ? `Model vs. market at ${RULES.measureTo}’` : 'Model vs. market';
   put($('#f-market'), now ? f1(now.book) : '–'); put($('#f-model'), now ? f1(now.fair) : '–'); put($('#f-gap'), now ? signed(now.gap) : '–');
   put($('#f-dev'), sigma(dev)); put($('#f-pre'), f.pre ? f1(f.pre[0]) : '–');
   $('#f-pace-l').textContent = post ? 'Final' : 'On pace'; put($('#f-pace'), post ? g.away.pts + g.home.pts : f.pace == null ? '–' : Math.round(f.pace));
@@ -725,7 +725,7 @@ function renderPanel(g) {
 }
 
 function renderMarketChart(g, f, box) {
-  const host = $('#mp-chart'), rows = tracked(g).filter((r) => r.markets.total.line != null && (g.state !== 'post' || r.t <= RULES.lastMinute)).map((r) => ({ ts: r.ts, t: r.t, away: r.away, home: r.home, line: r.markets.total.line, fair: r.markets.total.fair, dev: r.markets.total.avgDev }));
+  const host = $('#mp-chart'), rows = tracked(g).filter((r) => r.markets.total.line != null && (g.state !== 'post' || r.t <= RULES.measureTo)).map((r) => ({ ts: r.ts, t: r.t, away: r.away, home: r.home, line: r.markets.total.line, fair: r.markets.total.fair, dev: r.markets.total.avgDev }));
   const wide = !NARROW(), tall = wide ? Math.max(210, Math.min(400, window.innerHeight - 640)) : 176, last = rows[rows.length - 1];
   const key = `${rows.length}|${last ? last.ts : 0}|${f.sig ? f.sig.at : ''}|${g.state}|${host.clientWidth}|${tall}`;
   $('#mp-key').hidden = rows.length < 2;
@@ -825,11 +825,13 @@ function renderChecks(g, f) {
   if (host.childElementCount !== list.length) host.replaceChildren(...list.map(() => { const li = h('li'); li.append(h('span', 'ck'), h('span', 'ck-t'), h('span', 'ck-v'), h('span', 'sr')); return li; }));
   list.forEach((c, i) => { const li = host.children[i]; if (li.dataset.ok !== String(c.ok)) { li.dataset.ok = String(c.ok); li.children[0].innerHTML = c.ok ? OK_MARK : NO_MARK; li.children[3].textContent = c.ok ? 'passes' : 'does not pass'; } li.children[1].textContent = c.text; put(li.children[2], c.value); });
   const t = S.tier && S.tier.test;
-  $('#cf-note').textContent = s && isAlert(s, g) ? `Reached ${ALERT_DEV}σ and held: this one went to phones.` : then ? (S.date >= '20261211' ? `It did not hold ${ALERT_DEV}σ for two minutes, so no alert went out.` : '') : t && t.paused ? 'Phone alerts are paused.' : `Phones are alerted when it holds ${ALERT_DEV}σ for two minutes.`;
+  $('#cf-note').textContent = s ? (isAlert(s, g) ? 'This one went to phones.' : '') : then ? '' : t && t.paused ? 'Phone alerts are paused.' : 'When all six pass, it goes to phones.';
 }
 
-/** The overs since the test for an over last changed: the record that says something about the next signal. */
-const recordNow = () => counted().filter((x) => x.date >= RULES.oversSince);
+/** The method now: its own signals only, from the date it began. This is the one record the pages lead with; every earlier version is on the Performance page. */
+const recordNow = () => counted().filter((x) => x.date >= RULES.methodSince);
+const METHOD_SINCE = () => `Since ${monthDay(RULES.methodSince)}`;
+const testSub = (x) => (x.n < RULES.testOf ? `${x.n} of ${RULES.testOf} graded` : plural(x.n, 'signal'));
 /** The figures of a set of signals, with one standard error on the units: how far luck alone moves a balance over that many bets. */
 function gradeOf(rows) {
   const x = statsOf(rows), pays = rows.filter((s) => s.result === 'Won' || s.result === 'Lost').map(payOf), m = x.n ? x.units / x.n : 0;
@@ -837,12 +839,10 @@ function gradeOf(rows) {
   return { ...x, se: sd * Math.sqrt(x.n) };
 }
 function renderTrack() {
-  const x = gradeOf(recordNow()), box = $('#mp-track');
-  box.hidden = !x.n;
-  if (!x.n) return;
-  $('#tr-since').textContent = `Since ${monthDay(RULES.oversSince)}`;
-  renderKv($('#tr-kv'), [['Record', `${x.won}–${x.lost}`], ['Sample', plural(x.n, 'signal')], ['Win rate', pct1(x.win)], ['Break-even', pct1(x.be)], ['Net', units1(x.units)], ['Margin of error', `±${Math.round(x.se)}u`]]);
-  $('#tr-say').textContent = proofWords(x.units, x.se);
+  const x = gradeOf(recordNow());
+  $('#tr-since').textContent = METHOD_SINCE();
+  renderKv($('#tr-kv'), [['Record', `${x.won}–${x.lost}`], ['Graded', `${x.n} of ${RULES.testOf}`], ...(x.n ? [['Net', units1(x.units)], ['Break-even', pct1(x.be)]] : [])]);
+  $('#tr-say').textContent = x.n ? proofWords(x.units, x.se) : 'This method has its own record, from zero.';
 }
 
 /** A signal standing in a game other than the one in view: one line under the header, on every page. */
@@ -887,8 +887,8 @@ function renderScanner(live, focus) {
   const facts = new Map(live.map((g) => [g.id, factsOf(g)])), on = live.filter((g) => facts.get(g.id).on), can = live.filter((g) => !facts.get(g.id).on && canSignal(nearnessOf(g))), rest = live.filter((g) => !on.includes(g) && !can.includes(g));
   $('#scan-block').hidden = !live.length;
   if (!live.length) { $('#scan-rows').replaceChildren(); return; }
-  const list = [...on, ...can, ...rest], shown = NARROW() ? list.slice(0, Math.max(8, on.length)) : list, rows = [], add = (set, head, right) => { const s = set.filter((g) => shown.includes(g)); if (s.length) rows.push(groupRow(head, right), ...s.map(scanRow)); };
-  add(on, on.length === 1 ? 'Signal' : 'Signals', on.length === 1 ? `Confirmed ${whenWords(facts.get(on[0].id).on.at)}` : ''); add(can, 'Closest to a signal', `${can.length} eligible`); add(rest, 'Out of range', '');
+  const out = rest.slice(0, 5), list = [...on, ...can, ...out], shown = NARROW() ? list.slice(0, Math.max(8, on.length)) : list, rows = [], add = (set, head, right) => { const s = set.filter((g) => shown.includes(g)); if (s.length) rows.push(groupRow(head, right), ...s.map(scanRow)); };
+  add(on, on.length === 1 ? 'Signal' : 'Signals', on.length === 1 ? `Confirmed ${whenWords(facts.get(on[0].id).on.at)}` : ''); add(can, 'Closest to a signal', `${can.length} eligible`); add(out, 'Out of range', rest.length > out.length ? `${rest.length}, all in Markets` : '');
   const host = $('#scan-rows'), now = [...host.children];
   if (now.length !== rows.length || rows.some((r, i) => (r.classList.contains('grp') ? !now[i].classList.contains('grp') || now[i].textContent !== r.textContent : r !== now[i]))) { const at = document.activeElement; host.replaceChildren(...rows); if (at && at !== document.activeElement && host.contains(at)) at.focus({ preventScroll: true }); }
   for (const [id, r] of SCAN) { if (!S.games.has(id)) SCAN.delete(id); else if (focus && id === focus.id) r.b.setAttribute('aria-current', 'true'); else r.b.removeAttribute('aria-current'); }
@@ -897,12 +897,13 @@ function renderScanner(live, focus) {
 
 /** The games still to come: while games are live, the next two or three start times; otherwise the whole of the next slate. */
 function renderSoon(live, today0) {
-  const ahead = today0.filter((g) => g.state === 'pre'), next = ahead.length ? { date: S.date, games: ahead } : S.ahead, box = $('#soon');
+  const left = today0.filter((g) => g.state === 'pre'), ahead = left.some(preOf) || !(S.ahead && S.ahead.games.length) ? left : [], next = ahead.length ? { date: S.date, games: ahead } : S.ahead, box = $('#soon');
   box.hidden = !next || !next.games.length;
   if (box.hidden) return;
   const own = ahead.length > 0, G = windowsOf(next.games.map((g) => ({ start: g.start, name: gameName(g) }))), short = live && own, shown = short ? G.slice(0, NARROW() ? 2 : 4) : G.slice(0, 12);
   $('#soon-h').textContent = short ? 'Coming up' : own ? 'Next to tip' : `Next slate, ${dayLabel(next.date)}`;
-  $('#soon-sub').textContent = short ? 'First-half window' : plural(next.games.length, 'game');
+  const priced = next.games.filter((g) => preOf(g) || g.boardPre).length;
+  $('#soon-sub').textContent = short ? 'First-half window' : `${plural(next.games.length, 'game')}${priced && priced < next.games.length ? `, ${priced} with a line so far` : ''}`;
   const t = (ms) => timeLabel(ms).replace(/\s?[AP]M$/i, '');
   $('#soon-rows').replaceChildren(...shown.map((w) => {
     const row = h('div', 'soon-row'), names = w.games.map((x) => x.name), what = short && names.length > 3 ? plural(names.length, 'game') : names.length > 6 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : names.join(', ');
@@ -911,14 +912,15 @@ function renderSoon(live, today0) {
   const a = $('#soon-all'); a.textContent = short ? `All ${plural(ahead.length, 'game')} still to tip` : 'Open this slate in Markets'; a.href = own ? '#/markets' : `#/markets/${next.date}`;
 }
 
-/** With nothing live and no signal on today's slate: the record so far, and what the last slate did. */
+/** With nothing live: what the method looks for, where its test stands, and what the last slate did. */
 function renderQuiet() {
-  const rows = recordNow(), steps = recordSteps(rows), host = $('#equity'), key = `${steps.length}:${host.clientWidth}`;
-  if (steps.length && host.dataset.key !== key) { host.dataset.key = key; drawRecord(host, $('#equity-read'), steps, `One unit risked on each signal at the price quoted, since ${monthDay(RULES.oversSince)}. ${proofWords(gradeOf(rows).units, gradeOf(rows).se)}`, NARROW() ? 200 : 260); }
+  const now = gradeOf(recordNow()), rows = counted();
+  $('#mt-n').textContent = `${now.n} of ${RULES.testOf} graded`; $('#mt-meter').firstElementChild.style.width = `${Math.min(100, (100 * now.n) / RULES.testOf)}%`;
+  $('#mt-say').textContent = now.n ? `${now.won}–${now.lost}, ${units1(now.units)} since ${monthDay(RULES.methodSince)}. ${proofWords(now.units, now.se)}` : `Its record starts at zero on ${monthDay(RULES.methodSince)}. If the first ${RULES.testOf} finish under break-even, alerts stop.`;
   const last = rows.length ? rows.reduce((a, s) => (s.date > a ? s.date : a), '') : '', day = rows.filter((s) => s.date === last).sort((a, b) => b.ts - a.ts), x = statsOf(day);
   $('#last-block').hidden = !day.length;
   if (!day.length) return;
-  $('#last-h').textContent = `Last signals, ${dayLabel(last)}`; $('#last-sum').textContent = x.n ? `${x.won}–${x.lost}, ${units1(x.units)}` : '';
+  $('#last-h').textContent = `Last signals, ${dayLabel(last)}`; $('#last-sum').textContent = last < RULES.methodSince ? 'Earlier version' : x.n ? `${x.won}–${x.lost}, ${units1(x.units)}` : '';
   $('#last-rows').replaceChildren(...day.slice(0, 8).map(ledgerLine));
 }
 /** A signal from the record as one line of a log. */
@@ -940,16 +942,16 @@ function renderBoard() {
   const all = [...S.games.values()], live = byNearness(all.filter((g) => g.state === 'in' && preOf(g))), out = standout(all), g = focusGame(), ahead = all.filter((x) => x.state === 'pre').sort((a, b) => new Date(a.start) - new Date(b.start));
   const facts = live.map(factsOf), can = live.filter((x) => !factsOf(x).block), x = gradeOf(recordNow());
   const top = live.filter((q) => !factsOf(q).block && factsOf(q).dev != null)[0] || null, windows = windowsOf(ahead.map((q) => ({ start: q.start, name: '' })));
-  const rec = [{ label: `Since ${monthDay(RULES.oversSince)}`, value: x.n ? `${x.won}–${x.lost}` : '–', sub: x.n ? plural(x.n, 'signal') : '' }, { label: 'Net', value: x.n ? units1(x.units) : '–', sub: x.n ? `±${Math.round(x.se)}u` : '' }];
-  const next = ahead.length ? { date: S.date, games: ahead } : S.ahead && S.ahead.games.length ? S.ahead : null, first = next ? next.games.reduce((a, q) => (new Date(q.start) < new Date(a.start) ? q : a)) : null;
+  const mine = { label: 'This method', value: `${x.won}–${x.lost}`, sub: testSub(x) };
+  const lined = ahead.filter(preOf), next = lined.length || (ahead.length && !(S.ahead && S.ahead.games.length)) ? { date: S.date, games: ahead } : S.ahead && S.ahead.games.length ? S.ahead : null, first = next ? next.games.reduce((a, q) => (new Date(q.start) < new Date(a.start) ? q : a)) : null;
   $('#ov').classList.toggle('is-live', live.length > 0);
   renderStats($('#ov-stats'), !S.scoresAt && !S.error ? [{ label: 'Live markets', value: '–' }, { label: 'Signals', value: '–' }, { label: 'Max deviation', value: '–' }] : live.length ? [
     { label: 'Live markets', value: live.length, sub: `${can.length} eligible` }, { label: 'Signals', value: out.on.length, tone: out.on.length ? 'fair' : '', sub: '' },
     { label: 'Max deviation', value: top ? sigma(factsOf(top).dev) : '–', sub: top ? top.away.name : '', tone: top ? toneOf(factsOf(top).dev) : '' },
-    { label: 'Next window', value: windows.length ? timeLabel(windows[0].from).replace(/\s?[AP]M$/i, '') : '–', sub: windows.length ? plural(windows[0].games.length, 'game') : 'none left today' }, ...rec,
+    { label: 'Next window', value: windows.length ? timeLabel(windows[0].from).replace(/\s?[AP]M$/i, '') : '–', sub: windows.length ? plural(windows[0].games.length, 'game') : 'none left today' },
   ] : [
-    { label: 'Next tip', value: first ? timeLabel(first.start) : '–', sub: next && next.date !== S.date ? dayLabel(next.date) : first ? 'Today' : '' }, { label: next && next.date !== S.date ? 'Next slate' : 'Still to tip', value: next ? next.games.length : '–', sub: next ? 'games' : '' },
-    rec[0], { ...rec[1] }, { label: 'Win rate', value: x.n ? pct1(x.win) : '–', sub: x.n ? `${pct1(x.be)} to break even` : '' }, { label: 'Drawdown', value: x.n ? units1(x.dd) : '–', sub: 'at its deepest' },
+    { label: 'Next tip', value: first ? timeLabel(first.start) : '–', sub: next && next.date !== S.date ? dayLabel(next.date) : first ? 'Today' : '' },
+    { label: next && next.date !== S.date ? 'Next slate' : 'Still to tip', value: next ? next.games.length : '–', sub: next ? 'games' : '' }, mine,
   ]);
   const near = out.near, when = first ? `${next.date !== S.date ? `${dayLabel(next.date)}, ` : ''}${timeLabel(first.start)}` : '';
   $('#lead-head').textContent = overviewHead({ loaded: !!S.scoresAt, live: live.length, on: out.on, near, ahead: next ? { n: next.games.length, when } : null });
@@ -957,7 +959,8 @@ function renderBoard() {
   if (g) { const slot = $('#ov-slot'), mp = $('#mp'); if (mp.parentElement !== slot) { slot.append(mp); mp.dataset.chart = ''; } renderPanel(g); }
   const dark = isToday() && !live.length ? all.filter((q) => q.state === 'in').length : 0; // games on, none of them with a line to measure
   const down = S.error && !S.scoresAt;
-  $('#ov-note').hidden = !dark && !down; $('#ov-note').textContent = down ? 'The scoreboard is not responding, so no market can be shown. This page tries again every 20 seconds.' : `${plural(dark, 'game')} in progress, ${dark === 1 ? 'with no sportsbook line' : 'none with a sportsbook line'}, so there is nothing to measure yet.`;
+  const bare = !dark && !live.length && isToday() && ahead.length && !lined.length && next && next.date !== S.date ? ahead.length : 0; // games to come today, none of them priced
+  $('#ov-note').hidden = !dark && !down && !bare; $('#ov-note').textContent = bare ? `${bare === 1 ? 'Today’s one game has' : `None of today’s ${bare} games has`} ${bare === 1 ? 'no' : 'a'} sportsbook line, so nothing can signal. The next slate is ${dayLabel(next.date)}.` : down ? 'The scoreboard is not responding, so no market can be shown. This page tries again every 20 seconds.' : `${plural(dark, 'game')} in progress, ${dark === 1 ? 'with no sportsbook line' : 'none with a sportsbook line'}, so there is nothing to measure yet.`;
   renderScanner(live, g);
   renderSoon(live.length > 0, all);
   if (!$('#ov-quiet').hidden) renderQuiet();
@@ -965,7 +968,7 @@ function renderBoard() {
 
 /** With nothing live or still to tip today, finds the next date with games, so the Overview can say when to come back. */
 async function loadAhead() {
-  if (!isToday() || [...S.games.values()].some((g) => g.state === 'pre' || (g.state === 'in' && preOf(g))) || (S.ahead && Date.now() - S.ahead.at < 3 * 36e5)) return;
+  if (!isToday() || [...S.games.values()].some((g) => (g.state === 'pre' || g.state === 'in') && preOf(g)) || (S.ahead && Date.now() - S.ahead.at < 3 * 36e5)) return;
   for (let n = 1; n <= 8; n += 1) {
     const date = shiftDay(today(), n), d = await getJSON(urls.board(date), { retries: 0 }), games = (d.events || []).map(parseEvent).filter(Boolean);
     if (games.length) { S.ahead = { date, games, at: Date.now() }; return; }
@@ -984,7 +987,7 @@ function statusOf(g, f) {
   if (f.block) return [blockWords(f.block, RULES)[0].replace(/^./, (c) => c.toUpperCase()), ''];
   if (f.sig && f.sig.result === 'Pending') return [`Over ${f1(f.sig.line)}, logged`, ''];
   if (f.dev == null) return ['Measuring', ''];
-  return [f.dev >= RULES.buyDev ? (f.run ? `Held ${mss(f.run.sec)} of ${mss(RULES.holdSec)}` : 'Past 2.0σ') : `${chanceText(f.chance)} chance`, f.chance >= 0.08 ? 'fair' : ''];
+  return [f.dev >= RULES.buyDev ? (f.run ? `Held ${mss(f.run.sec)} of ${mss(RULES.holdSec)}` : `Past ${RULES.buyDev.toFixed(1)}σ`) : `${chanceText(f.chance)} chance`, f.chance >= 0.08 ? 'fair' : ''];
 }
 function marketRow(g, i) {
   const f = factsOf(g), a = h('a', `mk-row${g.state === 'post' ? ' is-final' : ''}${f.block && !f.on ? ' is-off' : ''}${i === S.cursor ? ' is-cursor' : ''}`), n = (v, cls = '', tone = '') => { const c = h('span', `c-n ${cls}`, v); if (tone) c.dataset.tone = tone; return c; };
@@ -1049,19 +1052,19 @@ function renderGame() {
 function logRow(g, s) {
   const open = s.result === 'Pending', live = open && g.state === 'in' && isToday();
   let how = s.final == null ? 'waiting on the final' : `Final ${s.final}`;
-  if (live) { const now = signalNow(s, nowRow(g)); how = onNow(g, s) ? 'on now' : now.state === 'none' ? 'no live line' : now.state === 'off' ? (now.why === 'late' ? `past minute ${RULES.lastMinute}` : now.why === 'stalled' ? 'feed stalled' : 'lead too big') : now.state === 'gone' ? 'edge gone' : 'slipped back'; }
+  if (live) { const now = signalNow(s, nowRow(g)); how = onNow(g, s) ? 'on now' : now.state === 'none' ? 'no live line' : now.state === 'off' ? (now.why === 'late' ? 'past halftime' : now.why === 'stalled' ? 'feed stalled' : 'lead too big') : now.state === 'gone' ? 'edge gone' : 'slipped back'; }
   return logLine({ result: s.result, fault: s.fault, call: `Over ${f1(s.line)}${s.price == null || s.priced === 'assumed' ? '' : ` at ${american(s.price)}`}`, alert: isAlert(s, g) && !s.fault, game: gameName(g), where: `${clockLabel(s.minute)}${s.own ? ', this page only' : ''}`, end: how, go: gameHash(g.id, 'total') });
 }
 function renderSignals() {
   const all = [...S.games.values()], rows = all.flatMap((g) => signalsOf(g).map((s) => ({ g, s }))).sort(openFirst), real = rows.filter(({ s }) => !s.fault && !s.own).map(({ s }) => ({ ...s, ts: s.at }));
   const past = counted(), lastDay = past.reduce((a, s) => (s.date > a ? s.date : a), ''), useLast = !rows.length && lastDay, day = useLast ? past.filter((s) => s.date === lastDay).sort((a, b) => b.ts - a.ts) : [];
-  const d = statsOf(useLast ? day : real), open = useLast ? 0 : real.filter((s) => s.result === 'Pending').length, on = rows.filter(({ g, s }) => onNow(g, s)).length, x = gradeOf(recordNow()), mine = betStats(MY), strong = tierRows().filter((r) => r.date === S.date).length;
-  renderStats($('#sg-stats'), [{ label: 'Standing now', value: on, tone: on ? 'fair' : '' }, { label: useLast ? dayLabel(lastDay) : 'Today', value: d.n ? `${d.won}–${d.lost}` : real.length || '–', sub: useLast ? units1(d.units) : open ? (d.n ? `${open} open` : 'open') : d.n ? units1(d.units) : 'none logged' },
-    { label: 'Alerts today', value: strong, sub: 'sent to phones' }, { label: `Since ${monthDay(RULES.oversSince)}`, value: x.n ? `${x.won}–${x.lost}` : '–', sub: x.n ? units1(x.units) : '' }, { label: 'My bets', value: mine.won + mine.lost ? `${mine.won}–${mine.lost}` : '–', sub: mine.won + mine.lost ? units1(mine.units) : MY.length ? `${MY.length} open` : 'none marked' }]);
+  const d = statsOf(useLast ? day : real), open = useLast ? 0 : real.filter((s) => s.result === 'Pending').length, on = rows.filter(({ g, s }) => onNow(g, s)).length, x = gradeOf(recordNow()), mine = betStats(MY);
+  renderStats($('#sg-stats'), [{ label: 'Standing now', value: on, tone: on ? 'fair' : '' }, { label: useLast ? 'Last slate' : 'Today', value: d.n ? `${d.won}–${d.lost}` : real.length || '–', sub: useLast ? units1(d.units) : open ? (d.n ? `${open} open` : 'open') : d.n ? units1(d.units) : 'none logged' },
+    { label: 'This method', value: `${x.won}–${x.lost}`, sub: x.n ? units1(x.units) : testSub(x) }, { label: 'My bets', value: mine.won + mine.lost ? `${mine.won}–${mine.lost}` : '–', sub: mine.won + mine.lost ? units1(mine.units) : MY.length ? `${MY.length} open` : 'none marked' }]);
   $('#settled-h').textContent = useLast ? `Last signals, ${dayLabel(lastDay)}` : 'Today'; $('#settled-sum').textContent = useLast ? 'None yet today' : rows.length ? plural(rows.length, 'signal') : '';
   $('#settled').replaceChildren(...(useLast ? day.map(ledgerLine) : rows.map(({ g, s }) => logRow(g, s)))); $('#settled-none').hidden = rows.length > 0 || !!useLast; $('#settled-none').textContent = S.scoresAt ? 'No signal has been logged today.' : S.error ? 'The scoreboard is not responding, so today’s signals cannot be shown.' : 'Loading.';
-  const t = S.tier && S.tier.test; $('#test-n').textContent = t ? `${t.graded} of ${t.of} graded` : ''; $('#test-meter').hidden = !t; if (t) $('#test-meter').firstElementChild.style.width = `${Math.min(100, (100 * t.graded) / t.of)}%`;
-  $('#n-strong').textContent = t ? `A phone is alerted only when the deviation holds ${t.deviations}σ for two minutes, about two a slate. That trigger was chosen on December 11 after seeing its results, so it is on test: ${t.won} won, ${t.lost} lost, ${units1(t.units)} so far. ${t.paused ? 'The test finished under break-even, so alerts are paused.' : `If the first ${t.of} finish under break-even, alerts stop.`}` : 'Alerts go out when the deviation holds 2.5σ for two minutes.';
+  $('#test-n').textContent = `${x.n} of ${RULES.testOf} graded`; $('#test-meter').hidden = false; $('#test-meter').firstElementChild.style.width = `${Math.min(100, (100 * x.n) / RULES.testOf)}%`;
+  $('#n-strong').textContent = `Every signal goes to phones, and nothing else does: about one a slate, and none on some. ${x.n ? `${x.won} won, ${x.lost} lost, ${units1(x.units)} so far. ` : ''}If the first ${RULES.testOf} finish under break-even, alerts stop.`;
   renderBets(); renderLedger();
 }
 /** The reader's own record, beside what the same signals did as logged. */
@@ -1105,7 +1108,7 @@ function renderLedger() {
 
 /* ---------- Performance ---------- */
 /** The triggers set side by side: each rule in the recorder's comparison file, split at halftime where the split says something. */
-const TRIGGERS = [['over-strong', '4 to 20', '2.5σ, first half'], ['over-strong', '20 to 34', '2.5σ, half or later'], ['signal', '4 to 20', '2.0σ, first half'], ['signal', '20 to 34', '2.0σ, half or later'], ['avg3-1.5', 'all', '1.5σ with no hold, any time']];
+const TRIGGERS = [['over-strong', '4 to 20', 'Logged at 2.5σ, first half'], ['over-strong', '20 to 34', 'Logged at 2.5σ, later'], ['signal', '4 to 20', '2.0σ, first half'], ['signal', '20 to 34', '2.0σ, half or later'], ['avg3-1.5', 'all', '1.5σ with no hold, any time']];
 /** Units per bet and one standard error of it, from a count of wins and losses and the units they came to. */
 function perBet(w, l, u) {
   const n = w + l; if (!n) return null;
@@ -1124,7 +1127,7 @@ function renderTriggers() {
     tr.append(h('td', '', x.label), h('td', 'r', x.w + x.l), h('td', 'r', `${x.w}–${x.l}`), h('td', 'r', `${Math.round((100 * x.w) / (x.w + x.l))}%`), per);
     return tr;
   }));
-  $('#sep-note').textContent = `Deviation when the signal was logged. First half is minutes 4 to 20. A backtest through ${monthDay(days[days.length - 1])}, on slates the rule was partly chosen from, so it flatters the rule; the record above is the test. ± is one standard error.`;
+  $('#sep-note').textContent = `Deviation when the signal was logged. First half is minutes 4 to 20. A backtest through ${monthDay(days[days.length - 1])}, on slates the rule was partly chosen from, so it flatters the method; only the record above tests it. ± is one standard error.`;
 }
 /** What the model said against what happened: the stated chance of each settled signal, in bands. */
 function renderSaid() {
@@ -1150,9 +1153,10 @@ function renderMoves() {
   $('#m-avg').textContent = `${one(x.all.avg)} pts ±${x.all.se.toFixed(1)}`; $('#m-up').textContent = `${x.up}–${x.down}`; $('#m-late').textContent = x.late ? `${one(x.late.avg)} pts` : '–';
   $('#m-note').textContent = `${x.all.n} signals since ${monthDay(RULES.oversSince)}. If a total really is too low, the sportsbook should raise it, whatever the final score does. In games with almost no gap the line moved −0.1 over the same ten minutes.${x.first && x.later ? ` First-half signals ${one(x.first.avg)}, later ones ${one(x.later.avg)}.` : ''}`;
 }
-const RANGES = [['now', () => `Since ${monthDay(RULES.oversSince)}`], ['all', () => `All since ${monthDay(RULES.liveSince)}`], ['7', () => 'Last 7 days']];
+const RANGES = [['all', () => `Every version since ${monthDay(RULES.liveSince)}`], ['now', () => 'This method']];
 
 function renderRecord() {
+  const fold = $('#rule-block'); if (!fold.dataset.on) { fold.dataset.on = '1'; fold.addEventListener('toggle', () => { if (fold.open) renderRecord(); }); } // the chart inside is drawn to its width, which it has only once open
   const L = S.ledger.slice().sort((a, b) => b.ts - a.ts);
   // Signals scored as they happened are the record, each under the rule in force that day. Slates from before the
   // record began are scored under the current rule after the fact, and are shown apart. The record is game totals, the
@@ -1160,11 +1164,12 @@ function renderRecord() {
   const liveAll = L.filter((s) => s.date >= RULES.liveSince), faults = liveAll.filter((s) => isTotal(s) && s.fault), live = liveAll.filter((s) => isTotal(s) && !s.fault), retired = liveAll.filter((s) => !isTotal(s)), back = L.filter((s) => s.date < RULES.liveSince);
   const grade = (final, line, side) => (final === line ? 'Push' : (final > line) === (side === 'Over') ? 'Won' : 'Lost');
   const done = live.filter((s) => (s.result === 'Won' || s.result === 'Lost' || s.result === 'Push') && s.final != null), since = sinceLabel(), x = gradeOf(recordNow());
-  renderStats($('#pf-stats'), [{ label: 'Record', value: x.n ? `${x.won}–${x.lost}` : '–', sub: `since ${monthDay(RULES.oversSince)}` }, { label: 'Win rate', value: x.n ? pct1(x.win) : '–', sub: plural(x.n, 'signal') }, { label: 'Break-even', value: x.n ? pct1(x.be) : '–', sub: 'at quoted prices' },
-    { label: 'Net', value: x.n ? units1(x.units) : '–', sub: `±${Math.round(x.se)}u` }, { label: 'Drawdown', value: x.n ? units1(x.dd) : '–', sub: 'at its deepest' }, { label: 'Return per unit', value: x.n ? `${x.ret >= 0 ? '+' : '−'}${Math.abs(100 * x.ret).toFixed(1)}%` : '–', sub: x.n ? `±${((100 * x.se) / x.n).toFixed(1)}%` : '' }]);
+  renderStats($('#pf-stats'), [{ label: 'Record', value: `${x.won}–${x.lost}`, sub: METHOD_SINCE().toLowerCase().replace(/ [a-z]/, (c) => c.toUpperCase()) }, { label: 'Graded', value: x.n, sub: `of ${RULES.testOf}` }, { label: 'Net', value: x.n ? units1(x.units) : '–', sub: x.n ? `±${Math.round(x.se)}u` : 'none yet' },
+    ...(x.n ? [{ label: 'Win rate', value: pct1(x.win), sub: `${pct1(x.be)} to break even` }] : [])]);
+  $('#pf-say').textContent = x.n ? proofWords(x.units, x.se) : `Nothing graded yet. The record starts at zero because the method changed, and the results that led to the change do not count toward it. If the first ${RULES.testOf} finish under break-even, alerts stop.`;
   { const log = safeLink(SITE.ledgerLog); $('#rec-proof').hidden = !log; if (log) $('#rec-proof-link').href = log; }
 
-  const cut = S.rec.range === 'now' ? RULES.oversSince : S.rec.range === 'all' ? RULES.liveSince : slateOf(Date.now() - Number(S.rec.range) * 864e5), pick0 = live.filter((s) => s.date >= cut), sel = gradeOf(pick0), steps = recordSteps(pick0);
+  const cut = S.rec.range === 'now' ? RULES.methodSince : S.rec.range === 'all' ? RULES.liveSince : slateOf(Date.now() - Number(S.rec.range) * 864e5), pick0 = live.filter((s) => s.date >= cut), sel = gradeOf(pick0), steps = recordSteps(pick0);
   const tabs = $('#rec-range');
   if (!tabs.childElementCount) for (const [v, text] of RANGES) { const b = h('button', '', text()); b.type = 'button'; b.dataset.v = v; b.addEventListener('click', () => { S.rec.range = v; renderRecord(); }); tabs.append(b); }
   for (const b of tabs.children) b.setAttribute('aria-pressed', String(b.dataset.v === S.rec.range));
@@ -1819,7 +1824,7 @@ function gateRecord() {
   for (const [i, rule] of RULE_HISTORY.entries()) {
     const end = RULE_HISTORY[i + 1];
     const range = monthDay(rule.since) + (end ? ' – ' + monthDay(shiftDay(end.since, -1)) : ' onward');
-    period.add(new Option(range, rule.version));
+    period.add(new Option(end ? range : 'Current method', rule.version));
     const p = h('p');
     p.append(h('strong', '', dateText(rule.since) + ', version ' + rule.version), h('br'), RULE_BRIEF[rule.version] || rule.change);
     $('#gate-rules').append(p);
@@ -1887,7 +1892,7 @@ function gateRecord() {
     $('#gate-units').textContent = signed(x.units);
     $('#gate-n').textContent = String(x.n);
     $('#gate-history').hidden = !x.n;
-    if (!x.n) { status.textContent = 'No wins or losses recorded for this period.'; return; }
+    if (!x.n) { status.textContent = rule && rule.version === RULE_HISTORY[RULE_HISTORY.length - 1].version ? `This method began ${dateText(rule.since)} and has no graded signal yet. Earlier versions are in the list above.` : 'No wins or losses recorded for this period.'; return; }
     status.textContent = 'Return ' + signed(100 * x.ret) + '%, break-even ' + pct1(x.be) +
       '. Latest graded call logged ' + time(rows.at(-1).ts) + '.';
     steps = recordSteps(rows);
@@ -1911,7 +1916,7 @@ function gateRecord() {
         retry.hidden = true;
         return;
       }
-      period.disabled = false;
+      period.disabled = false; if (!period.dataset.set) { period.value = RULE_HISTORY[RULE_HISTORY.length - 1].version; period.dataset.set = '1'; }
       retry.hidden = true;
       update();
     } catch {
