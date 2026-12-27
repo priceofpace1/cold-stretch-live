@@ -4,8 +4,8 @@ import base64, http.server, json, os, sys, tempfile, threading, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'push'))
 import send  # noqa: E402
 
-ROW = dict(id='401923306|total|Under', date='20261129', game='401923306', matchup='Niagara at Maine', mkt='total', side='Under', ts=1795973215, t=10.8,
-           score='20-14', line=140.5, price=-120, priced='DraftKings', fair=137.6, dev=-2.42, chance=60, result='Pending')
+ROW = dict(id='401923306|total|Over', date='20261129', game='401923306', matchup='Niagara at Maine', mkt='total', side='Over', ts=1795973215, t=10.8,
+           score='20-14', line=140.5, price=-120, priced='DraftKings', fair=144.4, dev=3.8, edge=3.8, fouls=12, pace=3.1, chance=60, result='Pending')
 
 class Words(unittest.TestCase):
     def test_the_slate_summary_goes_to_the_owner_alone_and_waits_for_a_phone_that_is_off(self):
@@ -18,13 +18,14 @@ class Words(unittest.TestCase):
 
     def test_a_ledger_row_reads_as_an_alert_a_person_can_act_on(self):
         p = send.payload_of(ROW)
-        self.assertEqual(p['title'], 'Under 140.5 at −120: Niagara at Maine')
-        self.assertEqual(p['body'], '1H 9:12, 20–14. Fair 137.6, 2.4 deviations from the sportsbook. At 140.5 the rule passes to −122.')
-        ladder = send.payload_of(dict(ROW, side='Over', worth=[[139.5, 57], [140.5, 54], [141.5, 50], [142.5, 0]]))['body']
-        self.assertEqual(ladder, '1H 9:12, 20–14. Worth up to 57¢ at 139.5, 54¢ at 140.5, 50¢ at 141.5, before fees. Fair 137.6, 2.4 deviations from the sportsbook. At 140.5 the rule passes to −122.', 'the price ladder comes first; a rung worth nothing is left out')
-        self.assertEqual((p['url'], p['tag']), ('#/game/20261129/401923306/total', '20261129|401923306|total|Under'))
-        self.assertNotIn('passes to', send.payload_of(dict(ROW, priced='assumed'))['body'])
-        self.assertEqual(send.payload_of(dict(ROW, priced='assumed'))['title'], 'Under 140.5: Niagara at Maine')
+        self.assertEqual(p['title'], 'Over 140.5 at −120: Niagara at Maine')
+        self.assertEqual(p['body'], '1H 9:12, 20–14. Model 144.4, 3.9 points over the line: 12 fouls in 11 minutes, playing fast. Good to −122 at 140.5.')
+        self.assertIn('12 fouls in 11 minutes. Good to', send.payload_of(dict(ROW, pace=0.4))['body'], 'an ordinary pace is not mentioned'); self.assertIn('playing slow', send.payload_of(dict(ROW, pace=-3))['body'])
+        ladder = send.payload_of(dict(ROW, worth=[[139.5, 57], [140.5, 54], [141.5, 0]]))['body']
+        self.assertTrue(ladder.endswith('Good to −122 at 140.5. In cents: 57¢ at 139.5, 54¢ at 140.5, before fees.'), 'the same in cents, for a market priced that way; a rung worth nothing is left out')
+        self.assertEqual((p['url'], p['tag']), ('#/game/20261129/401923306/total', '20261129|401923306|total|Over'))
+        self.assertNotIn('Good to', send.payload_of(dict(ROW, priced='assumed'))['body'])
+        self.assertEqual(send.payload_of(dict(ROW, priced='assumed'))['title'], 'Over 140.5: Niagara at Maine')
         over = dict(ROW, side='Over', dev=2.61, line=147.5)
         self.assertEqual(send.payload_of(over)['title'], 'Over 147.5 at −120: Niagara at Maine', 'every alert is the alert tier now: the title is the call and the price')
         import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'recorder')); import record
@@ -45,7 +46,7 @@ class Words(unittest.TestCase):
     def test_the_shipped_list_is_well_formed_and_never_raises(self):
         self.assertIsInstance(send.subscribers(fresh=False), list)
         self.assertEqual(send.send_signals([dict(ROW, mkt='away')], '/nonexistent'), [])
-        strong = dict(ROW, side='Over', dev=2.7, id='g|total|Over'); weak = dict(strong, dev=2.2); under = dict(ROW, dev=-3.4)
+        strong = dict(ROW, side='Over', dev=2.7, id='g|total|Over'); weak = dict(strong, dev=2.2); under = dict(ROW, side='Under', dev=-3.4)
         self.assertEqual(send.send_signals([dict(strong, tier=True)], '/nonexistent'), [{'sent': 0, 'gone': 0, 'failed': 0}], 'no key: nothing is sent and nothing breaks')
         # an under never interrupts anyone
         self.assertEqual(send.ALERT_ON, 'tier')
@@ -87,7 +88,7 @@ class Delivery(unittest.TestCase):
                 self.assertIn(pub, h['authorization'], 'signed with the key the phone subscribed to')
                 self.assertNotIn(b'Niagara', got['body'], 'the alert is not readable on the way')
                 plain = http_ece.decrypt(got['body'], private_key=phone, auth_secret=auth, version='aes128gcm')
-                self.assertEqual(json.loads(plain)['title'], 'Under 140.5 at −120: Niagara at Maine')
+                self.assertEqual(json.loads(plain)['title'], 'Over 140.5 at −120: Niagara at Maine')
         finally: srv.shutdown()
 
 if __name__ == '__main__': unittest.main()

@@ -2,19 +2,20 @@
 // The Python recorder (recorder/record.py) implements the same arithmetic; tests/fixtures/parity.json keeps the two honest.
 
 export const RULES = Object.freeze({
-  // The signal is judged on a rolling three-minute average of fair minus book, not on a single reading: ordinary scoring
-  // moves the fair number 2.3 points a minute, so a single reading is mostly timing.
-  // One deviation is the standard deviation of that average in points (about 1.2 for a game total), measured on
-  // completed slates. It does not shrink late in the game; what a point is worth does, and the chance test covers that.
-  buyDev: 2.5, // deviations the average needs for a signal
-  leanDev: 1.5, // the watch tier
+  // The signal is judged on the edge: the model's number less the sportsbook's live total, in points, on a rolling
+  // three-minute average and not on a single reading, because a basket moves the number before the book reprices.
+  // The number is numberAt() below. In the first half its edge runs about 1.85 points either way at every minute, so a
+  // fixed number of points is the same distance from ordinary throughout.
+  buyDev: 3.5, // points the average needs for a signal
+  leanDev: 2.5, // the watch tier
+  boxOldSec: 180, // a box score older than this is not read: such a reading is passed over
   margin: 0.05, // and the chance must beat the price's break-even by this much
   windowSec: 180, // seconds averaged
   carrySec: 60, // the reading just before the window is carried forward if it is no older than this
   // An average exists only when the window itself holds this many readings, reaching back over all but 30 seconds of it.
   // One fresh reading and a stale one carried forward are not a three-minute average.
   minReadings: 3,
-  // A signal waits for its gap to hold: the average must stay buyDev deviations out, on one side, at every judged reading
+  // A signal waits for its gap to hold: the average must stay buyDev points out, on one side, at every judged reading
   // for holdSec seconds (less holdSlackSec, since readings are not exactly 30 seconds apart). A hole of runBreakSec in the
   // readings starts the count again.
   holdSec: 120, holdSlackSec: 15, runBreakSec: 150,
@@ -53,7 +54,7 @@ export const RULE_HISTORY = Object.freeze([
   { since: '20261122', version: '2026-11-22.1', change: 'Signals stop at minute 34, not 38: the model knows nothing of fouling and clock play. An average needs three readings of its own covering two and a half minutes, and the recorder keeps a reading every 30 seconds. Team totals are dropped: their lines were implied from the total and spread, and their price was an estimate.' },
   { since: '20261125', version: '2026-11-25.1', change: 'No signal on a stalled score feed: when the game clock has stood for five minutes, when four points have gone up or the sportsbook total has moved four points while it stood, or when a game is first seen already standing still. Signals logged on such readings before this date are marked and left out of the headline record. A signal now waits for its gap to hold: the three-minute average must stay two deviations out for a further two minutes, and the signal is logged at the line and price showing then. On the slates recorded through November 24, signals that had held two minutes won 22 of 31, and the others were close to break-even. The rule was installed at about 8 PM Central on November 24, during that slate, and no further signal was logged for it.' },
   { since: '20261206', version: '2026-12-06.1', change: 'Unders dropped: the rule calls overs only. The test for an over is unchanged, so the overs logged since November 25 and those logged from this date are read as one record. Unders logged before this date are no longer shown or counted.' },
-  { since: '20261228', version: '2026-12-28.1', change: 'One threshold for signals and alerts: 2.5 deviations, held two minutes, first half only. On the 37 slates to December 23, replayed, such overs won 32 and lost 13; every other over the old rule called won 62 and lost 59. The change was made on those results, before the review planned at 150 signals (139 were graded), so the record starts again from nothing and the earlier one is kept beside it.' },
+  { since: '20261228', version: '2026-12-28.1', change: 'A new number, and one threshold for signals and alerts. The model now counts possessions, fouls, free throws, turnovers and offensive rebounds as well as the score. It was fitted on 34,803 games from 2018-19 to December 2025. An over is a signal when that number stands 3.5 points or more above the live total, on its three-minute average, for two minutes in the first half. Replayed on the 37 slates to December 23, that went 63–31. The change was made on past results, before the review planned at 150 signals (139 were graded), so the record starts again from nothing and every earlier one is kept.' },
 ]);
 
 /**
@@ -180,6 +181,31 @@ export function createModel(json) {
   const rows = new Map(json.rows.map((r) => [r.minute, r]));
   const dist = json.cdf;
   const baseYard = json.yardstick; // { total, team }: one deviation of the averaged gap, in points
+  const pace = json.pace, usual = new Map(pace ? pace.usual.map((u) => [u[0], u]) : []);
+
+  /** Possessions both teams have usually played by minute t, for this closing total and spread. */
+  function usualPoss(t, total, spread) {
+    const [m0, m1] = pace.minutes, tt = Math.min(m1, Math.max(m0, t)), lo = Math.min(m1 - 1, Math.floor(tt)), w = tt - lo;
+    const at = (m) => { const u = usual.get(m); return u[1] + u[2] * total + u[3] * Math.abs(spread); };
+    return at(lo) * (1 - w) + at(lo + 1) * w;
+  }
+
+  /**
+   * The game total as the rule reads it at elapsed minute t: pregame pace for the time left, corrected for the score, the
+   * possessions played, fouls, free throws, turnovers and offensive rebounds. x is a complete box reading: [unixSeconds,
+   * minute, then away and home: field-goal attempts, free-throw attempts, offensive rebounds, turnovers, fouls].
+   * Returns { n, fouls, pace, usual }: the number, fouls so far, and possessions over the usual. Null outside the minutes
+   * it was fitted on. Mirrors number_at in recorder/record.py.
+   */
+  function numberAt(pre, t, awayPts, homePts, x) {
+    if (!pace || !x || t < pace.minutes[0] || t > pace.minutes[1]) return null;
+    const [total, hsp] = pre, v = x.slice(2, 12), ft = v[1] + v[6], orb = v[2] + v[7], to = v[3] + v[8], fo = v[4] + v[9], share = coef(t).share, u = t / 20;
+    const norm = usualPoss(x[1], total, hsp), over = v[0] + v[5] - orb + to + 0.475 * ft - norm;
+    const q = { s: awayPts + homePts - total * share, pp: over, pre: total, spr: Math.abs(hsp), lead: hsp <= 0 ? homePts - awayPts : awayPts - homePts, al: Math.abs(awayPts - homePts), ft, fo, to, orb };
+    let n = awayPts + homePts + total * (1 - share) + pace.intercept + pace.time[0] * u + pace.time[1] * u * u;
+    for (const [k, c] of Object.entries(pace.inputs)) n += (c[0] + c[1] * u + c[2] * u * u) * q[k];
+    return { n, fouls: Math.round(fo), pace: over, usual: norm };
+  }
 
   function coef(t) {
     const tt = Math.min(38, Math.max(2, t));
@@ -248,10 +274,11 @@ export function createModel(json) {
    * Returns, per market, the line, the fair number, the edge (fair minus line) in points, `sd` (the model's rest-of-game
    * standard deviation), `sigma` (the points one deviation is worth), `dev` (this reading's edge in deviations) and
    * the chance of the over. Signals are not decided here: they need the rolling average (see track).
-   * opts: { yard, lopsided }.
+   * opts: { yard, lopsided, num }. num: the rule's own number for this reading (numberAt), or null where there is no box
+   * score to read it from: the total then has a line and no number.
    */
   function judge(pre, t, awayPts, homePts, bookTotal, bookSpread, opts = {}) {
-    const yard = opts.yard || baseYard;
+    const yard = opts.yard || baseYard, num = opts.num;
     const f = fair(pre, t, awayPts, homePts);
     const hasBook = bookTotal != null && bookSpread != null;
     const lines = hasBook ? { total: bookTotal, away: bookTotal / 2 + bookSpread / 2, home: bookTotal / 2 - bookSpread / 2 } : null;
@@ -263,10 +290,10 @@ export function createModel(json) {
     const eligible = inWindow && (opts.lopsided ? lopsided : !lopsided);
     const markets = {};
     for (const k of ['total', 'away', 'home']) {
-      const m = { fair: f[k], line: null, edge: null, dev: null, sd: k === 'total' ? f.sdTotal : f.sdTeam, sigma: k === 'total' ? yard.total : yard.team,
+      const m = { fair: k === 'total' && num !== undefined ? (num ? num.n : null) : f[k], line: null, edge: null, dev: null, sd: k === 'total' ? f.sdTotal : f.sdTeam, sigma: k === 'total' ? yard.total : yard.team,
         over: null, side: null, chance: null, price: null, quoted: false, avgEdge: null, avgDev: null, reach: 0, signal: null };
-      if (lines) {
-        m.line = lines[k];
+      if (lines) m.line = lines[k];
+      if (lines && m.fair != null) {
         m.edge = m.fair - m.line;
         m.dev = m.edge / m.sigma;
         m.over = 1 - cdf((m.line - m.fair) / m.sd);
@@ -285,7 +312,9 @@ export function createModel(json) {
    * no room) and the signal: 'buy' at buyDev, 'lean' at leanDev, else null. No average exists until the window holds
    * minReadings readings reaching back over most of it.
    * readings: [[unixSeconds, elapsedMinutes, awayPts, homePts, bookTotal, bookSpread, overPrice, underPrice], ...]
-   * opts: { yard, buyDev, windowSec }. windowSec 0 judges single readings.
+   * opts: { yard, buyDev, windowSec, box }. windowSec 0 judges single readings. box: the game's box readings, complete
+   * ones, oldest first; given, the total is judged on numberAt, and a reading with none from the last boxOldSec seconds is
+   * marked `blind` and passed over. Left out, it is judged on the older fair number, as slates before the rule were.
    */
   function track(pre, readings, opts = {}) {
     const windowSec = opts.windowSec == null ? RULES.windowSec : opts.windowSec;
@@ -303,7 +332,9 @@ export function createModel(json) {
       prev = r;
       if (r[4] != null) { run.lo = run.lo == null ? r[4] : Math.min(run.lo, r[4]); run.hi = run.hi == null ? r[4] : Math.max(run.hi, r[4]); }
       if (r[4] == null || r[5] == null || r[1] < RULES.averageFrom) continue;
-      const j = judge(pre, r[1], r[2], r[3], r[4], r[5], opts);
+      let num;
+      if (opts.box) { let x = null; for (const b of opts.box) { if (b[0] > r[0]) break; x = b; } num = x && r[0] - x[0] <= RULES.boxOldSec ? numberAt(pre, r[1], r[2], r[3], x) : null; }
+      const j = judge(pre, r[1], r[2], r[3], r[4], r[5], { ...opts, num });
       // A reading taken while the score feed was not following the game has no average and empties the window, so
       // nothing is judged on it and the average starts again once the feed moves.
       if (opts.guard !== false && stalledAt(run, r[0], r[1], r[2] + r[3])) {
@@ -311,6 +342,7 @@ export function createModel(json) {
         out.push({ ts: r[0], t: r[1], away: r[2], home: r[3], ready: false, stalled: true, quote: [r[6] == null ? null : r[6], r[7] == null ? null : r[7]], ...j });
         continue;
       }
+      if (num === null) { out.push({ ts: r[0], t: r[1], away: r[2], home: r[3], ready: false, stalled: false, blind: true, quote: [r[6] == null ? null : r[6], r[7] == null ? null : r[7]], ...j }); continue; }
       hist.push({ ts: r[0], e: keys.map((k) => j.markets[k].edge) });
       const first = hist.findIndex((x) => r[0] - x.ts <= windowSec);
       const carried = windowSec > 0 && first > 0 && r[0] - windowSec - hist[first - 1].ts <= RULES.carrySec;
@@ -335,7 +367,7 @@ export function createModel(json) {
         if (m.reach >= buyDev) m.signal = 'buy';
         else if (callable && j.eligible && size >= RULES.leanDev) m.signal = 'lean';
       });
-      out.push({ ts: r[0], t: r[1], away: r[2], home: r[3], ready, stalled: false, quote: [r[6] == null ? null : r[6], r[7] == null ? null : r[7]], ...j });
+      out.push({ ts: r[0], t: r[1], away: r[2], home: r[3], ready, stalled: false, quote: [r[6] == null ? null : r[6], r[7] == null ? null : r[7]], ...(num ? { num } : {}), ...j });
     }
     return out;
   }
@@ -355,6 +387,7 @@ export function createModel(json) {
     const buyDev = opts.buyDev == null ? RULES.buyDev : opts.buyDev, holdSec = opts.holdSec == null ? RULES.holdSec : opts.holdSec;
     let prev = {}, since = {}, lastTs = null;
     for (const row of track(pre, readings, opts)) {
+      if (row.blind) continue; // no box score to read: it neither counts nor breaks a hold
       const cur = {};
       // The hold is counted over judged readings only: one with no average, on a stalled feed or outside the window
       // starts it again, and so does a hole in the readings.
@@ -373,7 +406,7 @@ export function createModel(json) {
         out.push({
           market: k, side: m.side, at: row.ts, minute: row.t, score: `${row.away}-${row.home}`,
           line: m.line, fair: m.fair, edge: m.avgEdge, dev: m.avgDev, sigma: m.sigma, chance: m.chance,
-          price: m.price, priced: m.quoted ? 'DraftKings' : 'assumed',
+          price: m.price, priced: m.quoted ? 'DraftKings' : 'assumed', ...(row.num ? { fouls: row.num.fouls, pace: row.num.pace } : {}),
           final,
           result: final == null ? 'Pending' : final === m.line ? 'Push' : (final > m.line) === (m.side === 'Over') ? 'Won' : 'Lost',
         });
@@ -407,5 +440,5 @@ export function createModel(json) {
     return Math.floor(100 * (1 - cdf((line - m.fair) / m.sd) - RULES.margin) + 1e-9);
   }
 
-  return { coef, cdf, fair, judge, track, signalsFor, goodTo, worth, yardstick: baseYard, share: (t) => (t <= 0 ? 0 : t >= 40 ? 1 : coef(t).share) };
+  return { coef, cdf, fair, numberAt, judge, track, signalsFor, goodTo, worth, yardstick: baseYard, share: (t) => (t <= 0 ? 0 : t >= 40 ? 1 : coef(t).share) };
 }

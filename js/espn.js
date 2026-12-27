@@ -10,6 +10,7 @@ const bust = () => Math.floor(Date.now() / 1000); // ESPN's CDN can hold a respo
 export const urls = {
   board: (date) => `${SITE}/scoreboard?dates=${date}&groups=50&limit=400&_=${bust()}`,
   odds: (id) => `${CORE}/events/${id}/competitions/${id}/odds?limit=20&_=${bust()}`,
+  stats: (id, team) => `${CORE}/events/${id}/competitions/${id}/competitors/${team}/statistics?_=${bust()}`,
   summary: (id) => `${SITE}/summary?event=${id}&_=${bust()}`,
 };
 
@@ -37,6 +38,7 @@ function team(c) {
   const t = c.team || {};
   const rank = c.curatedRank && c.curatedRank.current;
   return {
+    id: t.id == null ? null : String(t.id),
     name: t.shortDisplayName || t.location || t.abbreviation || 'Team',
     abbr: t.abbreviation || (t.shortDisplayName || '').slice(0, 4).toUpperCase(),
     rank: rank && rank <= 25 ? rank : null,
@@ -120,3 +122,14 @@ export function parseSummary(d) {
   const pc = ((d && d.pickcenter) || []).find((p) => num(p.overUnder) != null && num(p.spread) != null);
   return { timeline, pre: pc ? [num(pc.overUnder), num(pc.spread)] : null };
 }
+
+/** One team's part of a box reading: [field-goal attempts, free-throw attempts, offensive rebounds, turnovers, fouls], or null if any is missing. */
+export function parseStats(d) {
+  const want = ['fieldGoalsAttempted', 'freeThrowsAttempted', 'offensiveRebounds', 'totalTurnovers', 'fouls'], got = {};
+  for (const c of (d && d.splits && d.splits.categories) || []) for (const s of c.stats || []) if (want.includes(s.name) && num(s.value) != null) got[s.name] = num(s.value);
+  const out = want.map((k) => got[k]);
+  return out.every((v) => v != null) ? out : null;
+}
+
+/** A box reading with every figure in it: 12 numbers. */
+export const wholeBox = (x) => Array.isArray(x) && x.length >= 12 && x.slice(0, 12).every((v) => v != null);
