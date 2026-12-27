@@ -64,6 +64,38 @@ class Recording(unittest.TestCase):
             g['r'].append([i * every, t, a, h, f['fa'] + f['fh'] - gap, a - h, price, price])
         return g
 
+    def paced(self, gaps, start=6, every=30, final=None, date='20261228', gid='p', fouls=8, box=True, price=-110, pre=(150, -4)):
+        """A first-half game where the book sits gaps[i] points under the rule's number at reading i, with a box score every minute."""
+        g = dict(id=gid, date=date, away='Away U', home='Home St', pre=list(pre), final=final, r=[], x=[])
+        for i, gap in enumerate(gaps):
+            t = start + i * every / 60; a, h = 12 + i, 13 + i; ts = i * every; f = int(fouls + t / 2)
+            if box and i % 2 == 0: g['x'].append([ts, t, 20.0 + i, 4.0, 4.0, 5.0, float(f // 2), 20.0 + i, 4.0, 4.0, 5.0, float(f - f // 2)])
+            n = record.number_at(pre[0], pre[1], t, a, h, g['x'][-1])['n'] if g['x'] else 150
+            g['r'].append([ts, t, a, h, n - gap, a - h, price, price])
+        return g
+
+    def test_the_number_counts_fouls_and_possessions(self):
+        few, many = self.paced([4] * 14, fouls=2), self.paced([4] * 14, fouls=14); at = lambda g, i=10: record.number_at(150, -4, g['r'][i][1], g['r'][i][2], g['r'][i][3], g['x'][i // 2])
+        self.assertGreater(at(many)['n'] - at(few)['n'], 2, 'the same score with a dozen more fouls ends higher'); self.assertLess(at(many)['n'] - at(few)['n'], 8)
+        x = list(few['x'][5]); slow = record.number_at(150, -4, 11, 22, 23, x); x[2] += 6; x[7] += 6; fast = record.number_at(150, -4, 11, 22, 23, x)
+        self.assertGreater(fast['n'], slow['n'], 'and with more possessions played'); self.assertAlmostEqual(fast['pace'] - slow['pace'], 12)
+        self.assertIsNone(record.number_at(150, -4, 1.0, 2, 2, x), 'not before the minutes it was fitted on'); self.assertIsNone(record.number_at(150, -4, 38, 60, 60, x), 'nor after')
+
+    def test_the_rule_is_three_and_a_half_points_for_two_minutes_in_the_first_half(self):
+        sig = record.rule_signals(self.paced([4] * 14)); self.assertEqual([(s['side'], s['ts']) for s in sig], [('Over', 270)], 'two and a half minutes for an average, two more held')
+        self.assertAlmostEqual(sig[0]['edge'], 4.0); self.assertEqual(sig[0]['dev'], sig[0]['edge'], 'measured in points'); self.assertEqual(sig[0]['fouls'], int(8 + sig[0]['t'] / 2)); self.assertIn('pace', sig[0])
+        self.assertAlmostEqual(sig[0]['fair'] - sig[0]['line'], 4.0, delta=0.06)
+        self.assertEqual(record.rule_signals(self.paced([3.3] * 14)), [], 'not at three points'); self.assertEqual(record.rule_signals(self.paced([-6] * 14)), [], 'never an under')
+        self.assertEqual(record.rule_signals(self.paced([4] * 7 + [0] * 7)), [], 'a gap that closes before it has held is not one')
+        self.assertEqual(record.rule_signals(self.paced([4] * 20, start=20)), [], 'nothing at halftime or after it'); self.assertTrue(record.rule_signals(self.paced([4] * 14, start=13)))
+        self.assertEqual(record.rule_signals(self.paced([4] * 14, pre=(150, -20.5))), [], 'nothing in a mismatch'); self.assertEqual(record.rule_signals(self.paced([4] * 14, price=-180)), [], 'nor at a price that leaves no room')
+
+    def test_without_a_recent_box_score_a_reading_is_passed_over(self):
+        self.assertEqual(record.rule_signals(self.paced([4] * 14, box=False)), [], 'no fouls known: no number, no signal')
+        g = self.paced([4] * 24); g['x'] = g['x'][:1]; self.assertEqual(record.rule_signals(g), [], 'an old box score is not one'); self.assertTrue(record.rolled(g, pace=True)[-1]['blind'])
+        g = self.paced([4] * 14); g['x'][3][6] = None; self.assertEqual(len(record.rule_signals(g)), 1, 'one box reading with a hole in it falls back on the one before')
+        g = self.paced([4] * 14); self.assertEqual([r['gaps'][0] for r in record.rolled(g)], [r['gaps'][0] for r in record.rolled(dict(g, x=[]))], 'the older rules never read the box score')
+
     def total(self, g, **kw):
         kw.setdefault('hold', 0)   # each other part of the rule is looked at with the hold switched off; the hold has a test of its own
         return [s for s in record.signals_for(g, **kw) if s['mkt'] == 'total']
@@ -289,7 +321,7 @@ class Recording(unittest.TestCase):
         self.assertEqual([(s['t'], s['line'], s['rule'], s['result'], s['final']) for s in kept], [(37.0, 140.5, '2026-11-19.2', 'Won', 142)],
                          'a signal logged live at minute 37 stays in the record under the rule of its day, and is settled')
         self.assertIn('later', kept[0])
-        self.assertEqual([s for s in ledger if s['date'] == before], [], 'a slate from before the record began is judged again: no signal after minute 34 now')
+        self.assertEqual([s['id'] for s in ledger if s['date'] == before], ['g-20261117|total|Over'], 'signals from before the record began stand as they are too')
         rules = json.load(open(os.path.join(self.dir.name, 'rules.json')))
         self.assertEqual([h['version'] for h in rules['history']], [v for _, v, _ in record.RULE_STARTS])
 
@@ -327,24 +359,21 @@ class Recording(unittest.TestCase):
         self.assertGreater(len(record.devs_of(close)), 0)
 
     def test_a_new_signal_is_noticed_once_and_only_while_it_is_fresh(self):
-        quiet = self.game([0] * 6, every=30); loud = self.game([4] * 14, every=30); loud['id'] = 'g2'
-        day = self.store.day('20261117'); day['g'] = quiet
-        self.assertEqual(self.store.fresh_signals('20261117', now=150), [], 'no yardstick yet: nothing is judged before the first save')
-        self.store.save()
-        self.assertEqual(self.store.fresh_signals('20261117', now=150), [], 'the first look takes stock')
+        D = '20261228'; loud = self.paced([4] * 14, gid='g2'); day = self.store.day(D); day['g'] = self.paced([0] * 6, gid='g')
+        self.assertEqual(self.store.fresh_signals(D, now=150), [], 'the first look takes stock')
         day['g2'] = dict(loud, r=loud['r'][:9])
-        self.assertEqual(self.store.fresh_signals('20261117', now=240), [], 'the gap has not held two minutes')
+        self.assertEqual(self.store.fresh_signals(D, now=240), [], 'the gap has not held two minutes')
         day['g2'] = loud
-        new = self.store.fresh_signals('20261117', now=420)
-        self.assertEqual([(s['id'], s['ts']) for s in new], [('g2|total|Over', 270)])
-        self.assertEqual(self.store.fresh_signals('20261117', now=450), [], 'told once')
-        late = record.Store(self.dir.name); late.day('20261117'); late.days['20261117']['g2'] = loud; late.yards['20261117'] = self.store.yards['20261117']
-        self.assertEqual(late.fresh_signals('20261117', now=420), [], 'a recorder starting mid-slate announces nothing already there')
-        third = self.game([4] * 14, every=30); third['id'] = 'g3'; late.days['20261117']['g3'] = third
-        self.assertEqual(late.fresh_signals('20261117', now=1000), [], 'found too long after its reading to be worth an alert')
-        before = json.dumps(record.signals_for(loud, self.store.yards['20261117']), sort_keys=True)
-        self.store.fresh_signals('20261117', now=500)
-        self.assertEqual(json.dumps(record.signals_for(loud, self.store.yards['20261117']), sort_keys=True), before, 'looking changes nothing')
+        self.assertEqual([(s['id'], s['ts']) for s in self.store.fresh_signals(D, now=420)], [('g2|total|Over', 270)])
+        self.assertEqual(self.store.fresh_signals(D, now=450), [], 'told once')
+        late = record.Store(self.dir.name); late.day(D)['g2'] = loud
+        self.assertEqual(late.fresh_signals(D, now=420), [], 'a recorder starting mid-slate announces nothing already there')
+        late.days[D]['g3'] = self.paced([4] * 14, gid='g3')
+        self.assertEqual(late.fresh_signals(D, now=1000), [], 'found too long after its reading to be worth an alert')
+        before = json.dumps(record.rule_signals(loud), sort_keys=True); self.store.fresh_signals(D, now=500)
+        self.assertEqual(json.dumps(record.rule_signals(loud), sort_keys=True), before, 'looking changes nothing')
+        old = record.Store(self.dir.name); old.day('20261223'); old.fresh_signals('20261223', now=100); old.days['20261223']['g2'] = dict(loud, date='20261223')
+        self.assertEqual(old.fresh_signals('20261223', now=420), [], 'a slate scored under an earlier rule gets no new signals')
 
     def test_alerting_never_raises_and_sends_nothing_without_a_key(self):
         sig = [s for s in record.signals_for(self.game([4] * 14, every=30), record.YARD) if s['mkt'] == 'total']
@@ -376,13 +405,12 @@ class Recording(unittest.TestCase):
         self.assertEqual([x['id'] for x in json.load(open(os.path.join(self.dir.name, 'alerts.json')))][2:], ['s|total|Over'], 'the alert tier alone was sent and logged: not an under, not a signal below it')
         self.assertGreaterEqual(log[0]['sent_at'], 1)
 
-    def test_the_alert_tier_is_the_rule_at_a_higher_bar_with_its_own_file_and_test(self):
-        date = record.ALERT_SINCE
-        mild = self.game([3.0] * 14, every=30); mild.update(id='g2', date=date); wide = self.game([5.0] * 14, every=30, final=[90, 90]); wide.update(id='g3', date=date)
+    def test_every_signal_is_an_alert_and_the_first_thirty_decide_whether_they_go_on(self):
+        date = record.ALERT_SINCE; self.assertEqual(date, record.RULE_STARTS[-1][0], 'the test starts with the rule')
+        mild = self.paced([3.0] * 14, gid='g2'); wide = self.paced([5.0] * 14, gid='g3', final=[90, 90])
         day = self.store.day(date); day['g2'] = dict(mild, r=mild['r'][:2]); day['g3'] = dict(wide, r=wide['r'][:2]); self.store.save()
-        yard = self.store.yards[date]
-        rule = [s['id'] for g in (mild, wide) for s in record.signals_for(g, yard)]; tier = [s for g in (mild, wide) for s in record.alert_rows(g, yard)]
-        self.assertEqual((rule, [s['id'] for s in tier]), (['g2|total|Over', 'g3|total|Over'], ['g3|total|Over']), 'both are signals under the rule; only the wider gap is an alert')
+        tier = [s for g in (mild, wide) for s in record.alert_rows(g)]
+        self.assertEqual([s['id'] for s in tier], [s['id'] for g in (mild, wide) for s in record.rule_signals(g)]); self.assertEqual([s['id'] for s in tier], ['g3|total|Over'])
         row = tier[0]; lines = [w[0] for w in row['worth']]; cents = [w[1] for w in row['worth']]
         self.assertEqual(lines, [row['line'] + d for d in record.ALERT_RUNGS]); self.assertEqual(cents, sorted(cents, reverse=True), 'a higher total is worth less')
         self.assertLessEqual(abs(cents[1] - (row['chance'] - 100 * record.MARGIN)), 1, 'at its own line: the chance less the margin')
@@ -391,21 +419,23 @@ class Recording(unittest.TestCase):
         new = self.store.fresh_alerts(date, now=wide['r'][-1][0] + 5)
         self.assertEqual([s['id'] for s in new], ['g3|total|Over']); self.assertTrue(new[0]['tier'])
         self.assertEqual(self.store.fresh_alerts(date, now=wide['r'][-1][0] + 35), [], 'told once')
-        self.assertEqual(self.store.fresh_alerts('20261210', now=30), [], 'nothing before the tier began')
-        self.store.save(); t = json.load(open(os.path.join(self.dir.name, 'tier.json')))
-        self.assertEqual([s['id'] for s in t['rows']], ['g3|total|Over']); self.assertEqual((t['test']['graded'], t['test']['of'], t['test']['paused']), (1, record.ALERT_TEST, False))
-        self.assertNotIn('worth', json.dumps(json.load(open(os.path.join(self.dir.name, 'ledger.json')))), 'the ledger is not touched by the tier')
+        self.assertEqual(self.store.fresh_alerts('20261223', now=30), [], 'nothing on a slate from before the rule')
+        self.store.save(); t = json.load(open(os.path.join(self.dir.name, 'tier.json'))); led = json.load(open(os.path.join(self.dir.name, 'ledger.json')))
+        self.assertEqual([s['id'] for s in t['rows']], ['g3|total|Over']); self.assertEqual([s['id'] for s in led], ['g3|total|Over']); self.assertEqual(led[0]['rule'], record.RULES_VERSION); self.assertEqual((t['test']['graded'], t['test']['of'], t['test']['paused']), (1, record.ALERT_TEST, False))
+        self.assertNotIn('worth', json.dumps(led)); self.assertTrue(any(v for v in led[0]['later'].values()), 'what a late bettor would have found is read on the same number')
         lost = [dict(row, date=date, ts=i, result='Lost', price=-110) for i in range(record.ALERT_TEST)]
         self.assertTrue(record.alert_test(lost)['paused'], 'thirty graded and under break-even: alerts stop')
         self.assertFalse(record.alert_test(lost[:-1])['paused'], 'not before the thirtieth')
+        old = [dict(x, date='20261223') for x in lost]; self.assertEqual(record.alert_test(old + lost[:3])['graded'], 3, 'alerts from before the rule are no part of its test')
         won = [dict(x, result='Won', ts=x['ts'] - 100) for x in lost]; self.assertFalse(record.alert_test(lost + won)['paused'], 'judged on the first thirty to fire, and on those alone')
-        json.dump(dict(test=record.alert_test(lost), rows=lost), open(os.path.join(self.dir.name, 'tier.json'), 'w'))
-        fresh = record.Store(self.dir.name); fresh.day(date); fresh.days[date]['g9'] = dict(wide, id='g9', r=wide['r'][:2]); fresh.yards[date] = yard
+        json.dump(dict(test=record.alert_test(lost), rows=old + lost), open(os.path.join(self.dir.name, 'tier.json'), 'w'))
+        fresh = record.Store(self.dir.name); fresh.day(date)['g9'] = dict(wide, id='g9', r=wide['r'][:2])
         fresh.fresh_alerts(date, now=30); fresh.days[date]['g9'] = dict(wide, id='g9')
         self.assertEqual(fresh.fresh_alerts(date, now=wide['r'][-1][0] + 5), [], 'paused: found, and not sent')
+        fresh.save(); self.assertEqual([s for s in json.load(open(os.path.join(self.dir.name, 'tier.json')))['rows'] if s['date'] == '20261223'], old, 'and the earlier alerts are kept as they were')
 
     def test_how_the_line_moved_after_a_signal_is_kept_beside_the_ledger(self):
-        date = record.ALERT_SINCE; g = self.game([5.0] * 40, every=30, final=[90, 90]); g.update(id='g5', date=date)
+        date = record.ALERT_SINCE; g = self.paced([5.0] * 28, gid='g5', final=[90, 90])
         self.store.day(date)['g5'] = g; self.store.save()
         led = json.load(open(os.path.join(self.dir.name, 'ledger.json'))); m = json.load(open(os.path.join(self.dir.name, 'moves.json')))
         self.assertIn(date, m['slates']); rule = [r for r in m['rows'] if r['kind'] == 'rule']; self.assertEqual([r['id'] for r in rule], [s['id'] for s in led]); self.assertTrue(rule)
@@ -413,7 +443,7 @@ class Recording(unittest.TestCase):
         self.assertEqual((rule[0]['line'], rule[0]['at60'], rule[0]['at600']), (s0['line'], at(60), at(600)))
         self.assertIsNone(record.move_of(dict(g, r=[r for r in g['r'] if r[0] <= s0['ts']]), s0, 'rule')['at600'], 'not read yet: none, not a guess')
         self.assertNotIn('at600', json.dumps(led), 'the ledger is not touched')
-        again = record.Store(self.dir.name); again.day('20261212'); again.save()
+        again = record.Store(self.dir.name); again.day('20261229'); again.save()
         self.assertEqual([r for r in json.load(open(os.path.join(self.dir.name, 'moves.json')))['rows']], m['rows'], 'an earlier slate is read once and kept')
 
     def test_a_finished_slate_is_summed_up_once_and_only_if_it_had_a_signal(self):
@@ -423,7 +453,7 @@ class Recording(unittest.TestCase):
         json.dump([row, dict(row, result='Lost', id='h'), dict(row, side='Under', result='Lost'), dict(row, fault='stalled')], open(os.path.join(self.dir.name, 'ledger.json'), 'w'))
         try:
             record.slate_note(self.dir.name, '20261221', 'K'); record.slate_note(self.dir.name, '20261221', 'K'); self.assertEqual(len(sent), 1, 'once a slate')
-            self.assertEqual(sent[0]['title'], 'Mon, Dec 21: 1 won, 1 lost'); self.assertIn('−0.1 units on 2 signals. No alerts went out.', sent[0]['body']); self.assertTrue(sent[0]['quiet'])
+            self.assertEqual(sent[0]['title'], 'Mon, Dec 21: 1 won, 1 lost'); self.assertIn('−0.1 units on 2 signals. Since Dec 28:', sent[0]['body']); self.assertTrue(sent[0]['quiet'])
             self.assertIsNone(record.slate_note(self.dir.name, '20261222', 'K')); self.assertEqual(len(sent), 1, 'nothing for a slate with no signal')
             snd.send_slate = lambda p, key: dict(sent=0, gone=0, failed=1); json.dump([dict(row, date='20261223')], open(os.path.join(self.dir.name, 'ledger.json'), 'w'))
             record.slate_note(self.dir.name, '20261223', 'K'); self.assertNotIn('20261223', json.load(open(os.path.join(self.dir.name, 'slates.json'))), 'one that failed is tried again')

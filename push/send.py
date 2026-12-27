@@ -29,21 +29,25 @@ def clock_of(t):
     if t >= 40: return 'OT'
     s = round(((20 if t < 20 else 40) - t) * 60)
     return '%s %d:%02d' % ('1H' if t < 20 else '2H', s // 60, s % 60)
+def why_of(row):
+    """What stands behind the number, in a few words: the fouls so far, and the pace where it is out of the ordinary."""
+    if row.get('fouls') is None: return ''
+    pace = row.get('pace') or 0
+    return '%d fouls in %d minutes%s' % (row['fouls'], round(row['t']), ', playing fast' if pace >= 2 else ', playing slow' if pace <= -2 else '')
 def payload_of(row):
-    """A ledger row as an alert: the call and price in the title; where the game stands and how far the price can slip in the body."""
+    """A ledger row as an alert: the call and price in the title; then where the game stands, why, and how far the price can slip."""
     quoted = row.get('price') is not None and row.get('priced') != 'assumed'
     cap = cap_odds(row['chance'] - MARGIN) if row.get('chance') is not None else None
     bits = ['%s%s.' % (clock_of(row.get('t')), (', ' + str(row['score']).replace('-', '–')) if row.get('score') else '')]
     worth = [(line, cents) for line, cents in (row.get('worth') or []) if 1 <= cents <= 99]
-    # the price ladder comes first, where a locked screen still shows it: what the over is worth in cents at this total
-    # and the ones around it, for a market priced that way
-    if worth: bits.append('Worth up to %s, before fees.' % ', '.join('%d¢ at %s' % (cents, line) for line, cents in worth))
-    bits.append('Fair %.1f, %.1f deviations from the sportsbook.' % (row['fair'], abs(row['dev'])))
-    if cap and quoted: bits.append('At %s the rule passes to %s.' % (row['line'], cap))
+    why = why_of(row)
+    bits.append('Model %.1f, %.1f points over the line%s.' % (row['fair'], row['fair'] - row['line'], ': ' + why if why else ''))
+    if cap and quoted: bits.append('Good to %s at %s.' % (cap, row['line']))
+    if worth: bits.append('In cents: %s, before fees.' % ', '.join('%d¢ at %s' % (cents, line) for line, cents in worth))
     return {'title': '%s %s%s: %s' % (row['side'], row['line'], ' at ' + odds(row['price']) if quoted else '', row['matchup']),
             'body': ' '.join(bits), 'url': '#/game/%s/%s/total' % (row['date'], row['game']), 'tag': '%s|%s' % (row['date'], row['id'])}
 
-RULE_SINCE = '20261125'   # the test for an over has not changed since (js/model.js oversSince)
+RULE_SINCE = '20261228'   # the first slate of the rule in force (js/model.js methodSince)
 def slate_payload(date, ledger, tier):
     """A finished slate in one quiet notice: its signals, its alerts, then where the record and the alert test stand. None
     for a slate that logged no signal."""
@@ -54,11 +58,11 @@ def slate_payload(date, ledger, tier):
     overs = [r for r in ledger if r.get('mkt') == 'total' and r['side'] == 'Over' and not r.get('fault')]
     day = [r for r in overs if r['date'] == date]
     if not day: return None
-    w, l, net = tally(day); other = len(day) - w - l; alerts = [r for r in tier.get('rows', []) if r['date'] == date]; aw, al, _ = tally(alerts)
+    w, l, net = tally(day); other = len(day) - w - l
     rw, rl, rnet = tally([r for r in overs if r['date'] >= RULE_SINCE]); t = tier.get('test') or {}
     bits = ['%s units on %d signal%s%s.' % (net, len(day), '' if len(day) == 1 else 's', ', %d not settled or level' % other if other else ''),
-            'Alerts: %d won, %d lost.' % (aw, al) if alerts else 'No alerts went out.', 'Record since Nov 25: %d–%d, %s.' % (rw, rl, rnet)]
-    if t.get('graded') is not None: bits.append('Alert test: %d of %d, %d–%d%s.' % (t['graded'], t['of'], t['won'], t['lost'], ', paused' if t.get('paused') else ''))
+            'Since Dec 28: %d–%d, %s.' % (rw, rl, rnet)]
+    if t.get('graded') is not None: bits.append('Test: %d of %d graded%s.' % (t['graded'], t['of'], ', alerts stopped' if t.get('paused') else ''))
     d = time.strptime(date, '%Y%m%d')
     return {'title': '%s, %s %d: %d won, %d lost' % (time.strftime('%a', d), time.strftime('%b', d), d.tm_mday, w, l), 'body': ' '.join(bits), 'url': '#/board/%s' % date, 'tag': 'slate|%s' % date, 'quiet': True}
 
@@ -116,9 +120,9 @@ def send_all(payload, key_dir, subs=None):
     if not os.path.exists(os.path.join(key_dir, KEY_FILE)): print('no alert key: nothing sent', flush=True); return tally
     for s in (subscribers() if subs is None else subs): tally[send_one(s, payload, key_dir)] += 1
     return tally
-# Which signals interrupt someone. 'tier': only the alert tier's rows (recorder/record.py alert_rows: the rule's test at
-# 2.5 deviations), from December 11, 2026. 'overs': every over the rule logs, and never an under: unders were dropped on
-# December 5, 2026. 'strong-overs': only an over logged STRONG_DEV deviations out or more. 'all': every signal, as it was until that day,
+# Which signals interrupt someone. 'tier': the rows recorder/record.py alert_rows gives, which from December 28, 2026 are
+# every signal of the rule (from December 11 to 27 they were its test at 2.5 deviations). 'overs': every over the rule logs, and never an under: unders were dropped on
+# December 5, 2026. 'strong-overs': only an over logged STRONG_DEV deviations out or more, under the rules in deviations. 'all': every signal, as it was until that day,
 # when a 95-game slate sent 24 alerts and went 6-15 (unders 0-5). Over every recorded slate to that date strong overs
 # were 27-11, about two a slate, against 28-22 for the other overs and 17-20 for unders.
 ALERT_ON = 'tier'
@@ -148,7 +152,7 @@ def send_signals(rows, key_dir):
         except Exception as e: print('alert error', str(e)[:120], flush=True)
     return out
 
-TEST = {'title': 'Test: Over 148.5 at −110: Alabama at Kansas St', 'body': '2H 11:50, 73–63. Fair 151.9, 2.4 deviations from the sportsbook. At 148.5 the rule passes to −122. This is a test; no signal fired.', 'url': '#/board', 'tag': 'test'}
+TEST = {'title': 'Test: Over 148.5 at −110: Alabama at Kansas St', 'body': '1H 9:10, 27–24. Model 152.4, 3.9 points over the line: 12 fouls in 11 minutes, playing fast. Good to −128 at 148.5. This is a test; no signal fired.', 'url': '#/board', 'tag': 'test'}
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()

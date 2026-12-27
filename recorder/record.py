@@ -27,13 +27,23 @@ BUY_DEV, MARGIN, A0, T0, T1, BLOW_LEAD, BLOW_SPREAD = 2.0, 0.05, 2, 4, 34, 15, 2
 # since), so two-thirds is corrected. It applies only where signals are switched off, so it changes no signal.
 COAST = 2.0
 STRONG_DEV = 2.5   # an over logged this many deviations out or more is marked Strong on the site: a label, tracked below
-# The alert tier, from December 11, 2026. The record goes on logging the rule as it is (BUY_DEV). A phone is alerted only
+# THE RULE, from December 28, 2026. The number it is judged on is no longer the fair number above, which knows the score and
+# the clock and nothing else, but `number_at`: the same pregame pace, corrected for how fast the game is being played and how
+# it is being called (possessions, fouls, free throws, turnovers, offensive rebounds). It was fitted on 34,803 games with
+# closing lines, 2018-19 to December 2025, and on nothing from this season. The edge is that number less the live total, in
+# points, averaged over the same three minutes; an over is a signal when the edge has stood at EDGE or more for HOLD seconds
+# in the first half, at a price the chance clears by MARGIN. A reading with no box score from the last BOX_OLD seconds is
+# passed over: it neither counts toward the average nor breaks it. The rule before it, in deviations, runs on in the ladder.
+EDGE, EDGE_BEFORE, BOX_OLD = 3.5, 20, 180
+POINTS = {'total': 1.0, 'team': 1.0}   # the yardstick for a rule measured in points
+# The alert tier, December 11 to 27, 2026 (its rows stay in tier.json). The record went on logging the rule as it was (BUY_DEV). A phone was alerted only
 # when the same test is met at ALERT_DEV: the gap that far out, held as long, at a price the chance clears. Replayed on
 # the 24 slates to December 10 that was 32-13 at about two a slate, against 63-47 at four and a half for the rule, and
 # 5-5 in December where the rule was 14-24. It was chosen after seeing those results, so it is on test: the first
 # ALERT_TEST graded alerts are counted at the prices quoted, and if they finish under break-even, alerts stop.
-ALERT_DEV, ALERT_SINCE, ALERT_TEST = 2.5, '20261211', 30
-ALERT_RUNGS = (-1, 0, 1, 2)   # the totals an alert prices, in points from the line it fired at
+# From December 28 a signal and an alert are one thing, and the test starts again with it.
+ALERT_SINCE, ALERT_TEST = '20261228', 30
+ALERT_RUNGS = (-1, 0, 1)   # the totals an alert prices, in points from the line it fired at
 WINDOW, CARRY = 180, 60   # seconds averaged; how old the reading before the window may be and still be carried into the average
 # An average exists only when the window itself holds this many readings and they reach back over all but 30 seconds of
 # it. One fresh reading and a stale one carried forward are not a three-minute average: a page that had just opened used
@@ -71,26 +81,33 @@ IDEAS = (('signal-teams', {'markets': ('away', 'home')}, None),           # team
          ('signal-no-price', {'margin': None}, None),                      # without the price test: what the test adds or removes
          ('signal-fresh-line', {'fresh': True}, None),                     # nothing while the sportsbook total has stood two minutes with six points scored: a quote that may be stale
          ('signal-repeat', {'again': 1.0}, None),                          # let a market fire again after its gap has closed
+         ('edge', {'k': EDGE, 'last': EDGE_BEFORE - 0.001, 'pace': True}, None),   # the rule from December 28, 2026, and it with one thing changed
+         ('edge-later', {'k': EDGE, 'pace': True}, None),                  # let on to minute 34
+         ('edge-3', {'k': 3.0, 'last': EDGE_BEFORE - 0.001, 'pace': True}, None),
+         ('edge-4', {'k': 4.0, 'last': EDGE_BEFORE - 0.001, 'pace': True}, None),
+         ('edge-no-price', {'k': EDGE, 'last': EDGE_BEFORE - 0.001, 'pace': True, 'margin': None}, None),
+         ('signal-2.5', {'k': 2.5}, None),                                 # the alert trigger of December 11 to 27
          ('over-strong', {}, lambda s: s['side'] == 'Over' and abs(s['dev']) >= STRONG_DEV),   # the overs the site marks Strong, from December 4
          ('cold-over', {}, lambda s: s['spot'] == 'Cold spot'),            # the original thesis: the over when scoring is well behind pace
          ('cold-over-lopsided', {'lopsided': True}, lambda s: s['spot'] == 'Cold spot'))
 # Ideas that are not the signal with one argument changed: (name, a function of a game giving its signals).
 EXTRAS = ()   # none now: the two there were, both unders, went with the unders on December 6, 2026
-LADDER_REV = 3   # raise this when a comparison is added, so every stored slate is tallied under it once (see migrate)
+LADDER_REV = 4   # raise this when a comparison is added, so every stored slate is tallied under it once (see migrate)
 STAGES = (('all', 0, 41), ('4 to 20', 0, 20), ('20 to 34', 20, 34), ('34 to 38', 34, 41))
 SIDES = ('Over',)   # the sides the rule may call. Unders were dropped on December 6, 2026: the over test itself did not change
-RULES_VERSION = '2026-12-06.1'   # change this whenever a rule, window or variant changes, and add it to RULE_STARTS
+RULES_VERSION = '2026-12-28.1'   # change this whenever a rule, window or variant changes, and add it to RULE_STARTS
 # The first slate each rule was scored live on, oldest first. A slate scored live keeps the signals logged that day for
 # good: when the rule changes they are settled and annotated, never judged again. Slates from before the first entry
 # were recorded before the record began and are judged again under the current rule, after the fact.
 RULE_STARTS = (('20261119', '2026-11-19.2', 'A signal must still carry its edge on the quote showing when it fires, not only on the three-minute average.'),
                ('20261122', '2026-11-22.1', 'Signals stop at minute 34, not 38: the model knows nothing of fouling and clock play. An average needs three readings of its own covering two and a half minutes, and the recorder keeps a reading every 30 seconds. Team totals are dropped: their lines were implied from the total and spread, and their price was an estimate.'),
                ('20261125', '2026-11-25.1', 'No signal on a stalled score feed: when the game clock has stood for five minutes, when four points have gone up or the sportsbook total has moved four points while it stood, or when a game is first seen already standing still. Signals logged on such readings before this date are marked and left out of the headline record. A signal now waits for its gap to hold: the three-minute average must stay two deviations out for a further two minutes, and the signal is logged at the line and price showing then. On the slates recorded through November 24, signals that had held two minutes won 22 of 31, and the others were close to break-even. The rule was installed at about 8 PM Central on November 24, during that slate, and no further signal was logged for it.'),
-               ('20261206', '2026-12-06.1', 'Unders dropped: the rule calls overs only. The test for an over is unchanged, so the overs logged since November 25 and those logged from this date are read as one record. Unders logged before this date are no longer shown or counted.'))
+               ('20261206', '2026-12-06.1', 'Unders dropped: the rule calls overs only. The test for an over is unchanged, so the overs logged since November 25 and those logged from this date are read as one record. Unders logged before this date are no longer shown or counted.'),
+               ('20261228', '2026-12-28.1', 'A new number, and one threshold for signals and alerts. The model now counts possessions, fouls, free throws, turnovers and offensive rebounds as well as the score. It was fitted on 34,803 games from 2018-19 to December 2025. An over is a signal when that number stands 3.5 points or more above the live total, on its three-minute average, for two minutes in the first half. Replayed on the 37 slates to December 23, that went 63–31. The change was made on past results, before the review planned at 150 signals (139 were graded), so the record starts again from nothing and every earlier one is kept.'))
 def rule_of(date):
     """The rule a slate was scored live under, or None for a slate from before the record began."""
     return next((v for d, v, _ in reversed(RULE_STARTS) if date >= d), None)
-MODEL = json.load(open(os.path.join(ROOT, 'model.json')))
+MODEL = json.load(open(os.path.join(ROOT, 'model.json'))); PACE = MODEL['pace']; USUAL = {u[0]: u[1:] for u in PACE['usual']}
 ROWS = {r['minute']: r for r in MODEL['rows']}; CDF = MODEL['cdf']; YARD = {k: MODEL['yardstick'][k] for k in ('total', 'team')}
 
 def get(u):
@@ -116,6 +133,24 @@ def fair(total, hsp, t, a, h):
         if hsp < 0: hr = max(0, hr - cut)
         else: ar = max(0, ar - cut)
     return dict(fh=h + hr * k, fa=a + ar * k, hshort=hshort, ashort=ashort, sd_team=c['sd_team'], sd_total=c['sd_total'])
+def usual_poss(t, total, spread):
+    """Possessions both teams have usually played by minute t, for this closing total and spread."""
+    t = min(PACE['minutes'][1], max(PACE['minutes'][0], t)); lo = min(PACE['minutes'][1] - 1, int(t)); w = t - lo
+    at = lambda m: USUAL[m][0] + USUAL[m][1] * total + USUAL[m][2] * abs(spread)
+    return at(lo) * (1 - w) + at(lo + 1) * w
+def number_at(total, hsp, t, a, h, x):
+    """The game total as the rule reads it at minute t, or None outside the minutes it was fitted on. x is a complete box
+    reading (see add_box). Returns the number with what stands behind it: fouls so far and possessions over the usual."""
+    if not PACE['minutes'][0] <= t <= PACE['minutes'][1]: return None
+    v = x[2:12]; ft, orb, to, fo = v[1] + v[6], v[2] + v[7], v[3] + v[8], v[4] + v[9]; share = coef(t)['share']; u = t / 20
+    over = v[0] + v[5] - orb + to + 0.475 * ft - usual_poss(x[1], total, hsp)
+    q = dict(s=a + h - total * share, pp=over, pre=total, spr=abs(hsp), lead=(h - a) if hsp <= 0 else (a - h), al=abs(a - h), ft=ft, fo=fo, to=to, orb=orb)
+    n = a + h + total * (1 - share) + PACE['intercept'] + PACE['time'][0] * u + PACE['time'][1] * u * u
+    for k, c in PACE['inputs'].items(): n += (c[0] + c[1] * u + c[2] * u * u) * q[k]
+    return dict(n=n, fouls=int(fo), pace=over)
+def full_boxes(g):
+    """The game's complete box readings, oldest first: every figure the number needs is there."""
+    return [x for x in g.get('x') or [] if len(x) >= 12 and all(n is not None for n in x[2:12])]
 def cdf(z):
     zs = [r[0] for r in CDF]
     if z <= zs[0]: return CDF[0][1]
@@ -126,13 +161,16 @@ def break_even(price):
     """The win rate an American price needs to break even: -110 needs 52.4%."""
     return -price / (-price + 100) if price < 0 else 100 / (price + 100)
 def units(price): return 100 / -price if price < 0 else price / 100
-def rolled(g, window=WINDOW, guard=True):
+def rolled(g, window=WINDOW, guard=True, pace=False):
     """Every reading with a line from minute A0 on, with each market's gap (fair minus book) averaged over the last
     `window` seconds: the readings inside the window plus the one just before it, carried forward. `avg` is None until
     the window holds MIN_READINGS readings reaching back over most of it. window=0 gives the single reading. Markets are
     total, away, home.
     `stalled` marks a reading taken while the score feed was not following the game (see stalled_at). Such a reading has
-    no average and empties the window, so nothing is judged on it and the average starts again once the feed moves."""
+    no average and empties the window, so nothing is judged on it and the average starts again once the feed moves.
+    pace: measure the game total against number_at instead of the fair number. Such a reading carries it as `num`; one
+    with no box score recent enough is marked `blind` and passed over."""
+    boxes = full_boxes(g) if pace else []; seen = [x[0] for x in boxes]
     out = []; hist = []; tot, hsp = g['pre']; cover = max(0, window - 30); run = None; prev = None
     for ts, t, a, h, bt, bs, op, up in g['r']:
         # Every reading keeps the clock's history, with a line or without one, so a game followed from the tip is known
@@ -146,6 +184,12 @@ def rolled(g, window=WINDOW, guard=True):
         gaps = (f['fa'] + f['fh'] - bt, f['fa'] - (bt / 2 + bs / 2), f['fh'] - (bt / 2 - bs / 2))
         if guard and stalled_at(run, ts, t, a + h):
             hist = []; out.append(dict(ts=ts, t=t, a=a, h=h, bt=bt, bs=bs, op=op, up=up, f=f, gaps=gaps, avg=None, stalled=True)); continue
+        num = None
+        if pace:
+            i = bisect.bisect_right(seen, ts) - 1
+            num = number_at(tot, hsp, t, a, h, boxes[i]) if i >= 0 and ts - seen[i] <= BOX_OLD else None
+            if num is None: out.append(dict(ts=ts, t=t, a=a, h=h, bt=bt, bs=bs, op=op, up=up, f=f, gaps=gaps, avg=None, stalled=False, blind=True)); continue
+            gaps = (num['n'] - bt,) + gaps[1:]
         hist.append((ts, gaps))
         first = next(i for i, x in enumerate(hist) if ts - x[0] <= window)
         carried = window > 0 and first > 0 and (ts - window) - hist[first - 1][0] <= CARRY
@@ -153,7 +197,7 @@ def rolled(g, window=WINDOW, guard=True):
         ready = window == 0 or (len(hist) - first >= MIN_READINGS and ts - hist[first][0] >= cover)
         hist = hist[max(0, first - 1):]
         avg = tuple(sum(x[1][i] for x in use) / len(use) for i in range(3)) if ready else None
-        out.append(dict(ts=ts, t=t, a=a, h=h, bt=bt, bs=bs, op=op, up=up, f=f, gaps=gaps, avg=avg, stalled=False))
+        out.append(dict(ts=ts, t=t, a=a, h=h, bt=bt, bs=bs, op=op, up=up, f=f, gaps=gaps, avg=avg, stalled=False, **({'num': num} if pace else {})))
     return out
 def stalled_at(run, ts, t, pts):
     """Whether a reading was taken on a score feed that had stopped following the game. `run` is the stretch of readings
@@ -223,7 +267,7 @@ def held_for(g, start, ts, t, hold, hold_by):
         p0, p1 = poss_at(g, start[1]), poss_at(g, ts)
         return p0 is not None and p1 is not None and p1 - p0 >= HOLD_POSS
     return True
-def signals_for(g, yard=None, k=BUY_DEV, window=WINDOW, arm=None, lopsided=False, again=None, last=T1, markets=MARKETS, guard=True, hold=HOLD, hold_by='wall', margin=MARGIN, fresh=False, run_break=RUN_BREAK, sides=SIDES):
+def signals_for(g, yard=None, k=BUY_DEV, window=WINDOW, arm=None, lopsided=False, again=None, last=T1, markets=MARKETS, guard=True, hold=HOLD, hold_by='wall', margin=MARGIN, fresh=False, run_break=RUN_BREAK, sides=SIDES, pace=False):
     """First reading per market and side whose averaged gap has sat k deviations from zero for `hold` seconds, at a price
     the chance clears on that reading. hold=0 fires on the first reading at k, the rule before November 25.
     arm: if given, the reading before it must already have been that many deviations out on the same side.
@@ -241,20 +285,23 @@ def signals_for(g, yard=None, k=BUY_DEV, window=WINDOW, arm=None, lopsided=False
     margin: points of chance over break-even the price must leave; None drops the price test.
     fresh: True skips a reading whose line has stood STALE_SEC seconds while STALE_PTS points were scored.
     run_break: the longest hole between judged readings the hold may run across. The rule allows RUN_BREAK seconds, so a
-    minute with no live line (a suspended market) does not restart it; the comparison allows 45."""
+    minute with no live line (a suspended market) does not restart it; the comparison allows 45.
+    pace: judge the total on number_at, in points (the rule from December 28, 2026; see rule_signals)."""
+    if pace: yard = POINTS
     yard = yard or YARD
     if not g.get('pre'): return []
     tot, hsp = g['pre']; out = []; fired = set(); count = {}; fin = g.get('final'); prev_ok = {}; wide = abs(hsp) >= BLOW_SPREAD; since = {}; last_ts = None
     if wide and not lopsided: return []
     stood = None   # (ts, points, line) when the sportsbook total last changed
-    for r in rolled(g, window, guard):
+    for r in rolled(g, window, guard, pace):
+        if r.get('blind'): continue
         t, a, h, f, bt, bs = r['t'], r['a'], r['h'], r['f'], r['bt'], r['bs']
         if stood is None or stood[2] != bt: stood = (r['ts'], a + h, bt)
         if fresh and r['ts'] - stood[0] >= STALE_SEC and a + h - stood[1] >= STALE_PTS: prev_ok = {}; since = {}; last_ts = None; continue
         if r['avg'] is None or not (T0 <= t <= last) or (wide or abs(a - h) >= BLOW_LEAD) != lopsided: prev_ok = {}; since = {}; last_ts = None; continue
         if last_ts is not None and r['ts'] - last_ts > run_break: since = {}   # a hole in the readings: the hold starts again
         last_ts = r['ts']; now_ok = {}
-        mk = [('total', 'Game total', f['fa'] + f['fh'], bt, f['sd_total'], yard['total'], (f['ashort'] + f['hshort']) >= 5, r['op'], r['up'], None if not fin else fin[0] + fin[1]),
+        mk = [('total', 'Game total', r['num']['n'] if pace else f['fa'] + f['fh'], bt, f['sd_total'], yard['total'], (f['ashort'] + f['hshort']) >= 5, r['op'], r['up'], None if not fin else fin[0] + fin[1]),
               ('away', g['away'] + ' team total', f['fa'], bt / 2 + bs / 2, f['sd_team'], yard['team'], f['ashort'] >= 3, None, None, None if not fin else fin[0]),
               ('home', g['home'] + ' team total', f['fh'], bt / 2 - bs / 2, f['sd_team'], yard['team'], f['hshort'] >= 3, None, None, None if not fin else fin[1])]
         for i, (key, market, fv, line, sd_rest, y, cold, o_price, u_price, final) in enumerate(mk):
@@ -280,9 +327,13 @@ def signals_for(g, yard=None, k=BUY_DEV, window=WINDOW, arm=None, lopsided=False
                 out.append(dict(id=f"{g['id']}|{key}|{side}" + (f'|{nth}' if nth > 1 else ''), date=g['date'], game=g['id'], matchup=f"{g['away']} at {g['home']}", mkt=key, market=market, side=side,
                                 spot='Cold spot' if (cold and side == 'Over') else 'Book below fair' if side == 'Over' else 'Book above fair',
                                 ts=r['ts'], t=round(t, 1), score=f'{a}-{h}', line=line, price=paid, priced='DraftKings' if price is not None else 'Assumed',
-                                fair=round(fv, 1), edge=round(gap, 1), dev=round(dev, 2), sigma=round(sigma, 2), chance=round(100 * p), final=final, result=res))
+                                fair=round(fv, 1), edge=round(gap, 1), dev=round(dev, 2), sigma=round(sigma, 2), chance=round(100 * p), final=final, result=res, **(dict(fouls=r['num']['fouls'], pace=round(r['num']['pace'], 1)) if pace else {})))
         prev_ok = now_ok
     return out
+
+def rule_signals(g):
+    """The rule in force: see EDGE. `dev` and `edge` are both the averaged edge in points."""
+    return signals_for(g, k=EDGE, last=EDGE_BEFORE - 0.001, pace=True)
 
 def settle(s, g):
     """Grade a logged signal against its game's final score, in place."""
@@ -297,7 +348,7 @@ def later_of(g, s, rows=None):
     after the signal and no more than 90 seconds beyond it, as [seconds after, line, price, still on], or None when the
     line was not read in that stretch. Still on means the signal's side still clears the price test on that quote. A
     game total with a line but no price is off the board: its price is None and it is not on."""
-    rows = rolled(g) if rows is None else rows
+    rows = rolled(g, pace='pace' in s) if rows is None else rows
     i = ('total', 'away', 'home').index(s['mkt']); out = {}
     for wait in LATER:
         r = next((r for r in rows if wait <= r['ts'] - s['ts'] <= wait + 90), None)
@@ -329,25 +380,24 @@ def moves_for(date, games, ledger, tier):
             out.append(move_of(g, s, kind, seen[g['id']]))
     return out
 
-def alert_rows(g, yard):
-    """The alert tier's signals for a game: the rule's own test at ALERT_DEV, overs on the game total. Each carries `worth`:
-    for the line it fired at and the totals around it, the most the over is worth in cents, which is the model's chance
-    on that reading less the rule's margin, rounded down. It is what a contract at that total can cost and still pass the
-    rule's price test, before any fee. These rows are kept in tier.json and are no part of the ledger."""
+def alert_rows(g):
+    """The signals of a game as phones get them: the rule's own, each with `worth`: for the line it fired at and the totals
+    around it, the most the over is worth in cents, which is the model's chance on that reading less the rule's margin,
+    rounded down. It is what a contract at that total can cost and still pass the rule's price test, before any fee. These
+    rows are kept in tier.json; the ledger has the same signals without it."""
     out = []
-    for s in signals_for(g, yard, k=ALERT_DEV):
-        if s['mkt'] != 'total' or s['side'] != 'Over': continue
-        a, h = (int(x) for x in s['score'].split('-')); f = fair(g['pre'][0], g['pre'][1], s['t'], a, h); fv = f['fa'] + f['fh']
-        worth = [[s['line'] + d, int(100 * (1 - cdf(-(fv - (s['line'] + d)) / f['sd_total']) - MARGIN))] for d in ALERT_RUNGS]
+    for s in rule_signals(g):
+        sd_rest = coef(s['t'])['sd_total']
+        worth = [[s['line'] + d, int(100 * (1 - cdf(-(s['fair'] - (s['line'] + d)) / sd_rest) - MARGIN))] for d in ALERT_RUNGS]
         out.append(dict(s, tier=True, worth=worth))
     return out
 
 def alert_test(rows):
-    """Where the alert tier's test stands: the first ALERT_TEST graded alerts in the order they fired, at the prices
-    quoted. `paused` is True once those are in and under break-even; from then no alert is sent."""
-    graded = [s for s in sorted(rows, key=lambda s: (s['date'], s['ts'])) if s['result'] in ('Won', 'Lost')][:ALERT_TEST]
+    """Where the test of the rule stands: its first ALERT_TEST graded alerts since ALERT_SINCE in the order they fired, at the
+    prices quoted. `paused` is True once those are in and under break-even; from then no alert is sent."""
+    graded = [s for s in sorted((x for x in rows if x['date'] >= ALERT_SINCE), key=lambda s: (s['date'], s['ts'])) if s['result'] in ('Won', 'Lost')][:ALERT_TEST]
     net = round(sum(units(s['price']) if s['result'] == 'Won' else -1 for s in graded), 2)
-    return dict(since=ALERT_SINCE, deviations=ALERT_DEV, of=ALERT_TEST, graded=len(graded), won=sum(s['result'] == 'Won' for s in graded),
+    return dict(since=ALERT_SINCE, points=EDGE, of=ALERT_TEST, graded=len(graded), won=sum(s['result'] == 'Won' for s in graded),
                 lost=sum(s['result'] == 'Lost' for s in graded), units=net, paused=len(graded) >= ALERT_TEST and net < 0)
 
 class Store:
@@ -366,20 +416,19 @@ class Store:
         decides or grades a signal: it exists so a new one can be saved and published at once, where the rest of the
         record waits its turn. The first look only takes stock, so a recorder starting mid-slate announces nothing that
         was already there, and a signal found late (more than three minutes after its reading) is not announced at all."""
-        games = self.days.get(date) or {}; yard = self.yards.get(date); live_rule = rule_of(date); now = time.time() if now is None else now
-        if not yard or (live_rule and live_rule != RULES_VERSION): return []
-        found = [s for g in games.values() if g.get('r') and now - g['r'][-1][0] <= 300 for s in signals_for(g, yard)]
+        games = self.days.get(date) or {}; now = time.time() if now is None else now
+        if rule_of(date) != RULES_VERSION: return []
+        found = [s for g in games.values() if g.get('r') and now - g['r'][-1][0] <= 300 for s in rule_signals(g)]
         ids = {(date, s['id']) for s in found}
         if self.told is None: self.told = ids; return []
         new = [s for s in found if (date, s['id']) not in self.told and now - s['ts'] <= 180]
         self.told |= ids
         return new
     def fresh_alerts(self, date, now=None):
-        """The alert tier's signals on `date` that this run has not seen before: fresh_signals, for alert_rows. Nothing is
-        returned once the tier's test has paused it."""
-        games = self.days.get(date) or {}; yard = self.yards.get(date); now = time.time() if now is None else now
-        if not yard or date < ALERT_SINCE: return []
-        found = [s for g in games.values() if g.get('r') and g.get('pre') and now - g['r'][-1][0] <= 300 for s in alert_rows(g, yard)]
+        """fresh_signals as phones get them (alert_rows). Nothing is returned once the test has paused alerts."""
+        games = self.days.get(date) or {}; now = time.time() if now is None else now
+        if date < ALERT_SINCE or rule_of(date) != RULES_VERSION: return []
+        found = [s for g in games.values() if g.get('r') and g.get('pre') and now - g['r'][-1][0] <= 300 for s in alert_rows(g)]
         ids = {(date, s['id']) for s in found}
         if self.alerted is None: self.alerted = ids; return []
         new = [s for s in found if (date, s['id']) not in self.alerted and now - s['ts'] <= 180]
@@ -390,8 +439,8 @@ class Store:
         except Exception: return {}
     def add_box(self, date, ev_id, box):
         """A box reading for a game already on the day: [time, minute, then for away and for home: field-goal attempts,
-        free-throw attempts, offensive rebounds, turnovers, fouls]. Kept beside the readings, one a minute, and read by
-        nothing that decides a signal under the rule."""
+        free-throw attempts, offensive rebounds, turnovers, fouls]. Kept beside the readings, one a minute; the rule reads
+        the newest complete one (number_at)."""
         g = self.day(date).get(ev_id)
         if g is None or not box: return
         x = g.setdefault('x', [])
@@ -423,22 +472,22 @@ class Store:
             yard = self.yards[date]
             json.dump({'date': date, 'updated': int(time.time()), 'yardstick': yard, 'games': gl}, open(self.path(date), 'w'), separators=(',', ':'))
             live_rule = rule_of(date)
-            if live_rule and live_rule != RULES_VERSION:   # scored live under an earlier rule: those signals stand as logged
+            if live_rule != RULES_VERSION:   # from before this rule: the signals already in the ledger stand as logged
                 fresh = [settle(s, games.get(s['game'])) for s in ledger if s['date'] == date]
             else:
-                fresh = [s for g in gl for s in signals_for(g, yard)]
+                fresh = [s for g in gl for s in rule_signals(g)]
             rows = {}
             for s in fresh:
                 s['rule'] = s.get('rule') or live_rule or RULES_VERSION; g = games.get(s['game'])
                 if g and g.get('pre'):
-                    if g['id'] not in rows: rows[g['id']] = rolled(g)
+                    if g['id'] not in rows: rows[g['id']] = rolled(g, pace='pace' in s)
                     s['later'] = later_of(g, s, rows[g['id']])
                     # A signal logged on a reading the guard now rejects stays in the ledger, marked, and out of the headline record.
                     at = next((r for r in rows[g['id']] if r['ts'] == s['ts']), None)
                     if at is not None and at['stalled']: s['fault'] = 'stalled'
                     else: s.pop('fault', None)
             ledger = [s for s in ledger if s['date'] != date] + fresh
-            if date >= ALERT_SINCE: tier = [s for s in tier if s['date'] != date] + [s for g in gl if g.get('pre') for s in alert_rows(g, yard)]   # the alert tier's own rows, beside the ledger
+            if date >= ALERT_SINCE: tier = [s for s in tier if s['date'] != date] + [s for g in gl if g.get('pre') for s in alert_rows(g)]   # the signals as phones got them, beside the ledger
             ladder = [r for r in ladder if r['date'] != date]
             runs = [(rule, [s for g in gl for s in signals_for(g, yard, k, window, arm, rule == SHADOW[0], hold=HOLD if rule in ('signal', SHADOW[0]) else 0)]) for rule, k, window, arm in VARIANTS + (SHADOW,)]   # the comparison rules fire at once, as they always have
             runs += [(rule, [s for g in gl for s in signals_for(g, yard, **extra) if keep is None or keep(s)]) for rule, extra, keep in IDEAS]
@@ -492,15 +541,15 @@ def migrate(out):
         try: os.remove(os.path.join(out, stale))
         except OSError: pass
     store.save()
-    json.dump({'version': RULES_VERSION, 'ladder': LADDER_REV, 'signal': {'deviations': BUY_DEV, 'average_seconds': WINDOW, 'hold_seconds': HOLD, 'margin': MARGIN, 'minutes': [T0, T1], 'stalled': {'clock_seconds': STALL_SEC, 'points': STALL_PTS, 'line_points': STALL_LINE}, 'readings': MIN_READINGS},
+    json.dump({'version': RULES_VERSION, 'ladder': LADDER_REV, 'signal': {'points': EDGE, 'average_seconds': WINDOW, 'hold_seconds': HOLD, 'margin': MARGIN, 'minutes': [T0, EDGE_BEFORE], 'stalled': {'clock_seconds': STALL_SEC, 'points': STALL_PTS, 'line_points': STALL_LINE}, 'readings': MIN_READINGS},
                'history': [{'since': d, 'version': v, 'change': why} for d, v, why in RULE_STARTS]}, open(path, 'w'))
     return True
 
 # Box readings: shot attempts come with the scoreboard at no cost; offensive rebounds, turnovers and fouls need one small
-# request a team, made no more than once every BOX_EVERY seconds a game. They are for research (pace against shooting,
-# possession-counted holds) and must never get in the way of the readings: any failure is skipped, and after a poor
-# round the extra requests stop for BOX_REST seconds. BOX_EVERY = 0 switches them off.
-BOX_EVERY, BOX_KEEP, BOX_REST = 120, 55, 900
+# request a team, made no more than once every BOX_EVERY seconds a game in the first half, where the rule reads them, and
+# every BOX_LATE seconds after it. They must never get in the way of the readings: any failure is skipped, and after a
+# poor round the extra requests stop for BOX_REST seconds. BOX_EVERY = 0 switches them off.
+BOX_EVERY, BOX_LATE, BOX_KEEP, BOX_REST = 60, 180, 55, 90
 BOX_STATE = {'due': {}, 'rest_until': 0}
 def stat_of(comp, name):
     for s in comp.get('statistics') or []:
@@ -526,7 +575,7 @@ def boxes_for(live_games, now):
         if any(v is None for v in shots): continue
         out[e['id']] = dict(shots=shots, extra={})
         if BOX_EVERY and now >= BOX_STATE['rest_until'] and now >= BOX_STATE['due'].get(e['id'], 0):
-            BOX_STATE['due'][e['id']] = now + BOX_EVERY; asks += [(e['id'], 'away', cs['away']['team']['id']), (e['id'], 'home', cs['home']['team']['id'])]
+            BOX_STATE['due'][e['id']] = now + (BOX_EVERY if (e['status'].get('period') or 0) <= 1 else BOX_LATE) - 10; asks += [(e['id'], 'away', cs['away']['team']['id']), (e['id'], 'home', cs['home']['team']['id'])]
     if asks:
         with ThreadPoolExecutor(6) as ex: got = list(ex.map(lambda q: box_extra(q[0], q[2]), asks))
         for (ev, side, _), v in zip(asks, got):
