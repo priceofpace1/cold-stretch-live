@@ -4,7 +4,7 @@ A live board for one question about college basketball totals: **when a team goe
 
 The site is served from this repository by GitHub Pages. Where it lives, and every way it pays for itself, is set in one file: `js/site.js`.
 
-The board opens with the slate in one sentence: how far DraftKings' live total has run from a fair final-score estimate, and which way it missed. Under it, every game with a line gets a small chart of fair minus book by game minute, all on one scale: a shaded no-trade band, colour where a reading leaves it, and a dotted line two standard deviations out. A table view puts the same games on one row each. Open a game to see the book's number and the fair number minute by minute, above the score flow for both teams. A recorder saves every game's live line as it happens, and a ledger settles each signal against the final score.
+The board shows every live game against the model's number, closest to a signal first. Open one to see the line and the number minute by minute, what stands behind the number (fouls and pace), and the tests a signal has to pass. A recorder saves every game's live line as it happens, and a ledger settles each signal against the final score.
 
 ## How it works
 
@@ -36,52 +36,52 @@ There is no server. The page reads ESPN directly; the only stored data is what t
 | `fonts/`, `vendor/` | Geist, Geist Mono and d3, served from this site. No third-party requests except ESPN and the recorded data. |
 | `tests/` | Model parity between JavaScript and Python, parsers against real ESPN responses, recorder behaviour, palette contrast. |
 
-## The fair number
+## The number
 
-Fair is the current score plus a rest-of-game estimate. For each minute of the game the estimate uses:
+The number is where the model expects the final total to land. It starts from the pregame total and spread played out at their usual pace, and corrects that for what has happened so far:
 
-- the pace the closing total and spread implied for the time left,
-- how far each team is ahead of or behind that pace,
-- the lead.
+- points scored against the pregame pace, and the size of the lead,
+- possessions used against the usual for that minute,
+- fouls, free throws, turnovers and offensive rebounds.
 
-It was fitted on 16,086 Division I games with closing lines, 2022–23 through December 2025. The headline from that history: teams that fall behind their pace go back to scoring at about their normal rate, and almost none of the lost points come back. So a fair live total sits close to *current score + normal pace for the time left*, well above what the cold stretch alone would project.
+It is a linear model whose weights change with game time, fitted on 34,803 Division I games from 2018-19 through December 2025 (`pace` in `model.json`, `number_at` in the recorder, `numberAt` in `js/model.js`). No game of the 2026-27 season was used. Fouls are the largest gain over a score-and-clock model: at minute 12 each foul above the usual is worth about half a point of final total, a figure that has been positive in every season tested, and the live line carries about a fifth of it.
 
-The chance of an over comes from how far real games landed from the estimate, not from a bell curve.
+The number needs a live box score. A reading whose box score is more than three minutes old is passed over: it neither counts toward a signal nor breaks one that is holding.
 
-## Signals
+The chance of an over comes from how far real games landed from the estimate, not from a bell curve. The older fair number, from the score and the clock alone, is still computed and stored (`rows` in `model.json`), because earlier slates were judged on it and the comparison table still runs it.
 
-Signals are judged on a **three-minute rolling average** of fair minus book, recalculated at every reading (about every 60 seconds), and measured in **deviations**.
+## The signal
 
-Why an average: across 16,086 games, ordinary scoring moves the fair number 2.3 points a minute at every stage of the game. A single reading's gap is mostly timing, the score updating before the line does. On the first recorded slate 76% of large single-reading gaps were gone a minute later, and it was fair that closed them, not the book. Averaging three minutes removes that at almost no cost in accuracy (a 14.2-point miss to the final against 14.1 at minute 10).
+An over on the game total, logged once a game, when all of these hold:
 
-Why deviations: one deviation is the standard deviation of that average, in points, measured on completed slates: 1.23 for game totals and 0.78 for implied team totals on the first slate. It is about the same number of points early and late. What a point is worth is not: the model's rest-of-game standard deviation falls from 15 points at minute 4 to 8 at minute 34, so the same gap is a bigger edge late. The chance test covers that.
+- the number, less the live total, averages **3.5 points or more** over three minutes, and has for two minutes,
+- it is the first half, minute 4 or later,
+- the pregame spread is under 20 and the lead under 15,
+- the model's chance on the quote showing is at least five points over that price's break-even.
 
-A signal is the first time the average sits **2 or more deviations from zero, at a price the model's chance beats by five points over break-even**. Readings from minute 2 feed the average; signals fire between minute 4 and minute 34, never at a 15-point lead, never on a 20-point pregame spread. A watch tier starts at 1.5. Both sides are logged:
+Why points, not standard deviations: in the first half one deviation of the gap is about 1.85 points at every minute, so the two are nearly the same test. At matched volume over eight past seasons a mark in points did best (59.3% against 57.7% for deviations). The last test does what a deviation would: it asks for more when the price is worse.
 
-- **Over**: the book is under fair. This is the cold-stretch case.
-- **Under**: the book is over fair, usually a hot pace carried too far.
+Why an average: ordinary scoring moves the number about two points a minute, and the score updates before the line does. A single reading's gap is mostly timing.
 
-The recorder stores the yardstick with each day and re-estimates it from completed slates only, so a slate is never judged with its own data. It also runs nine rules on every slate (the three-minute average at 1.5, 2, 2.5 and 3 deviations; two- and five-minute averages at 2; single readings at 2, at 3, and at 2 after 1.5) and splits each by stage of the game (`ladder.json`), so the rule can be chosen on outcomes. When the rules change (`RULES_VERSION`), the recorder judges every stored slate again from its readings the next time it starts. A slate keeps the yardstick it was first judged with.
+An average exists only when the window holds three readings reaching back two and a half minutes. The recorder and the browser keep every poll as a reading, changed or not. Readings on a stalled score feed, where the clock stands still while the score or the line moves, are not judged.
 
-Lopsided spots (a 20-point pregame spread, a 15-point lead) are left out of the signal, the yardstick and the daily summary. Across 971 games with a 20-point spread in three seasons the fair number ran about a point high (final 1.35 under fair at halftime, standard error 0.34), against 0.1 in other games. The same rule is still run on those spots as a tenth row of the ladder (`lopsided`) and shown on the game page beside the signals, so the exclusion can be judged on results. On the trend charts those stretches are filled grey.
+### The record
 
-The average decides whether there is a signal and on which side; the chance is worked out on the reading's own gap, so the line and price logged are ones that still carry the edge when the signal fires. An average exists only when the window holds three readings reaching back two and a half minutes, and the recorder and the browser keep every poll as a reading, changed or not, so halftime is covered like any other stretch. Signals fire on the game total alone, between minute 4 and minute 34.
+The record does not change when the rule does. `RULE_STARTS` in the recorder (and `RULE_HISTORY` in `js/model.js`, shown on the About page) lists every version of the rule with the first slate it was scored live on. A slate scored live keeps the signals logged that day: the recorder settles and annotates them and never judges them again. The current rule starts its own count on December 28, 2026, and its first 30 graded signals are its test: under break-even at the posted prices, alerts stop.
 
-The record does not change when the rule does. `RULE_STARTS` in the recorder (and `RULE_HISTORY` in `js/model.js`, shown on the About page) lists every version of the rule with the first slate it was scored live on. A slate scored live keeps the signals logged that day: the recorder settles and annotates them and never judges them again. Slates from before `RULES.liveSince` are judged under the current rule after the fact and shown apart. On a past slate the board and game pages draw the ledger's signals, so every visitor sees the same list.
+Each logged signal also carries `later`: the line, price and whether the edge was still there at the first reading 30, 60 and 120 seconds on, to show what someone a little late would have got.
 
-Each logged signal also carries `later`: the line, price and whether the edge was still there at the first reading 30, 60 and 120 seconds on. The Record page uses it to show what someone a little late would have got.
+Other marks and ideas run beside the rule on every slate (`ladder.json`): 3 and 4 points, the second half, the current rule with no price test, and the two-deviation rule it replaced. They are never part of the record. When the rules change (`RULES_VERSION`), the recorder rebuilds that comparison from the stored readings the next time it starts, and leaves the ledger alone.
 
-Ideas under test (`IDEAS` in the recorder) are the signal with one thing changed: team totals (dropped on November 22), carrying on to minute 38 (the rule until then), firing again after the gap closes, and the original cold-stretch buy (the over when scoring is well behind pace), in ordinary and in lopsided games. They get their own table on the Record page and are never part of the record.
+`evidence.json` holds the test on eight past seasons shown on the Performance page. The sportsbook line in it is modelled, since no feed keeps old live totals, so it is a test of the idea and not a record.
 
-While a signal is open the site says whether it can still be bet: `signalNow` in `js/model.js` puts the signal's side through the same price test on the line showing now ("still on", or "edge gone" once the line or the game has moved; a game total showing no price counts as off the board). It reads "New" for three minutes after it fires, and the browser tab carries the number of open signals.
+While a signal is open the site says whether it can still be bet: `signalNow` in `js/model.js` puts the signal's side through the same price test on the line showing now ("still on", or "edge gone" once the line or the game has moved).
 
-A reading taken at the end of regulation is dropped by the app: if the game is tied it already carries the overtime line.
+A reading taken at the end of regulation is dropped by the app: if the game is tied it already carries the overtime line. Readings where the game clock runs faster than the wall clock, or backwards, are dropped too.
 
-Game totals are settled at DraftKings' live price. Team totals were implied from the live total and spread, (total ± spread) / 2, and priced at an estimated -115, because the feed carries no posted team-total market. They were dropped from the signal on November 22; the ones logged before then stay in the ledger and are counted apart.
+Game totals are settled at the live sportsbook price logged with the signal. Team totals were part of the first rule and were dropped on November 22; the ones logged before then stay in the ledger and are counted apart.
 
 `recorder/watchdog.py`, run every ten minutes by the `watchdog` workflow, checks that the recorder has saved in the last fifteen minutes whenever a game is on or about to start, and starts it again when it has not.
-
-Readings where the game clock runs faster than the wall clock, or backwards, are dropped. ESPN's clock does that occasionally.
 
 ## Coinbase prices (switched off)
 
@@ -89,7 +89,7 @@ Coinbase's prediction markets trade Kalshi's contracts at Kalshi's prices, with 
 
 - puts the price beside an open game-total signal: the contract on that side with the biggest edge, `chance − price − fees`;
 - shows five strikes around the fair number on the game page, the price to buy each side and the model's chance;
-- calls it an **entry** when the site's own test holds on the three-minute average (2 deviations, inside the window, not lopsided) and a contract on that side beats its price plus fees by five cents. Entries are listed on the board, and the game page can raise a browser notification for each, once, while the page is open.
+- calls it an **entry** when the site's own test holds and a contract on that side beats its price plus fees by five cents. Entries are listed on the board, and the game page can raise a browser notification for each, once, while the page is open.
 
 Fees are Kalshi's published taker fee (7% of p × (1 − p), rounded up to the cent) plus an estimate for Coinbase's, which it does not publish (`coinbase.fee`). Team totals have no matching Kalshi ladder, so they show no Coinbase price. The site never signs in anywhere and places nothing.
 

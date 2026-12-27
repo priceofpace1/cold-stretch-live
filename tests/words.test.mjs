@@ -1,45 +1,46 @@
 // What the pages say in every state of a slate.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { overviewHead, alertChance, chanceText, sigma, mss, confirmChecks, blockWords, whyNot, proofWords, windowsOf, signalWords, agoWords, lastedWords } from '../js/words.js';
+import { overviewHead, alertChance, chanceText, edge, behindWords, mss, confirmChecks, blockWords, whyNot, proofWords, windowsOf, signalWords, agoWords, lastedWords } from '../js/words.js';
 import { RULES } from '../js/model.js';
 
 test('the Overview says in one sentence what there is to act on', () => {
   assert.equal(overviewHead({ loaded: false }), 'Loading the slate.');
   assert.equal(overviewHead({ loaded: true, live: 23, on: [{ call: 'Over 157.5', name: 'Richmond at East Carolina' }] }), '1 signal standing. Over 157.5, Richmond at East Carolina.');
-  assert.equal(overviewHead({ loaded: true, live: 23, on: [], near: { name: 'A at B', dev: 1.72 } }), '23 live markets, no signal standing. Closest: A at B, 1.7 deviations.');
+  assert.equal(overviewHead({ loaded: true, live: 23, on: [], near: { name: 'A at B', dev: 1.72 } }), '23 live markets, no signal standing. Closest: A at B, 1.7 points over the line.');
   assert.equal(overviewHead({ loaded: true, live: 0, on: [], ahead: { n: 4, when: 'Sun, Dec 27, 1:00 PM' } }), 'No live markets. 4 games next, from Sun, Dec 27, 1:00 PM.');
   assert.equal(overviewHead({ loaded: true, live: 0, on: [] }), 'No live markets.');
 });
 
-test('the chance of an alert rises with the deviation, is lower after halftime, and exists only where a signal can fire', () => {
-  for (const minute of [10, 25]) { const c = [-1, 0.5, 1.2, 1.7, 2.2, 2.7].map((d) => alertChance(d, minute)); assert.deepEqual(c, [...c].sort((a, b) => a - b)); }
-  for (const d of [1.2, 1.7, 2.2, 2.7]) assert.ok(alertChance(d, 25) < alertChance(d, 10));
-  for (const m of [3.9, 34.1, null]) assert.equal(alertChance(2.7, m), null);
+test('the chance of a signal rises with the edge, is lower near halftime, and exists only where one can fire', () => {
+  const E = [-1, 1.2, 1.7, 2.2, 2.7, 3.2, 3.9];
+  for (const minute of [10, 18]) { const c = E.map((d) => alertChance(d, minute)); assert.deepEqual(c, [...c].sort((a, b) => a - b)); }
+  for (const d of E.slice(1)) assert.ok(alertChance(d, 18) <= alertChance(d, 10));
+  for (const m of [3.9, 20, 25, null]) assert.equal(alertChance(4, m), null);
   assert.equal(alertChance(null, 10), null);
   assert.deepEqual([null, 0.003, 0.01, 0.14, 0.52].map(chanceText), ['–', '<1%', '1%', '14%', '52%']);
 });
 
 test('the rule is shown as six tests, each with where the game stands on it', () => {
-  const on = confirmChecks({ dev: 3.36, held: 120, minute: 14.6, spread: -2.5, lead: -1, chance: 0.66, need: 0.595 }, RULES);
+  const on = confirmChecks({ dev: 4.06, held: 120, minute: 14.6, spread: -2.5, lead: -1, chance: 0.66, need: 0.595 }, RULES);
   assert.deepEqual(on.map((c) => c.ok), [true, true, true, true, true, true]);
-  assert.deepEqual(on.map((c) => c.value), ['+3.36σ', '2:00', '14.6', '2.5', '1', '66%']);
+  assert.deepEqual(on.map((c) => c.value), ['+4.1', '2:00', '14.6', '2.5', '1', '66%']);
   assert.equal(on[5].text, 'Model chance 59.5% or more');
-  assert.equal(on[0].text, 'Deviation 2.0σ or more', 'the level named is the rule’s own');
+  assert.equal(on[0].text, 'Edge 3.5 points or more', 'the level named is the rule’s own');
   // each test sits exactly where the rule puts it
-  const edge = (o) => confirmChecks({ dev: 2, held: 105, minute: 34, spread: 19.5, lead: 14, chance: 0.6, need: 0.6, ...o }, RULES).filter((c) => !c.ok).length;
-  assert.equal(edge({}), 0);
-  for (const o of [{ dev: 1.99 }, { held: 104 }, { minute: 34.1 }, { minute: 3.9 }, { spread: -20 }, { lead: 15 }, { chance: 0.599 }]) assert.equal(edge(o), 1, JSON.stringify(o));
+  const fails = (o) => confirmChecks({ dev: 3.5, held: 105, minute: 19.9, spread: 19.5, lead: 14, chance: 0.6, need: 0.6, ...o }, RULES).filter((c) => !c.ok).length;
+  assert.equal(fails({}), 0);
+  for (const o of [{ dev: 3.49 }, { held: 104 }, { minute: 20 }, { minute: 3.9 }, { spread: -20 }, { lead: 15 }, { chance: 0.599 }]) assert.equal(fails(o), 1, JSON.stringify(o));
   assert.equal(confirmChecks({}, RULES).filter((c) => c.ok).length, 0, 'nothing known passes nothing');
 });
 
 test('a market says what it still needs, or why it cannot signal', () => {
   assert.equal(whyNot({ dev: null }, RULES), 'Measuring. The average needs three minutes of readings.');
   assert.equal(whyNot({ dev: -0.4 }, RULES), 'The market is above the model. Only overs signal.');
-  assert.equal(whyNot({ dev: 1.68 }, RULES), 'Needs 0.32σ more, held for two minutes.');
-  assert.equal(whyNot({ dev: 2.4, held: 58 }, RULES), 'Past the threshold. Held 0:58 of the 2:00 it needs.');
-  assert.match(whyNot({ dev: 2.4, held: 130 }, RULES), /the price leaves too little room/);
-  for (const b of ['noline', 'spread', 'early', 'late', 'lead', 'dark', 'stalled']) for (const w of blockWords(b, RULES)) assert.ok(w.length > 5, b);
+  assert.equal(whyNot({ dev: 1.68 }, RULES), 'Needs 1.8 points more, held for two minutes.');
+  assert.equal(whyNot({ dev: 3.9, held: 58 }, RULES), 'Past the threshold. Held 0:58 of the 2:00 it needs.');
+  assert.match(whyNot({ dev: 3.9, held: 130 }, RULES), /the price leaves too little room/);
+  for (const b of ['noline', 'spread', 'early', 'late', 'lead', 'dark', 'nobox', 'stalled']) for (const w of blockWords(b, RULES)) assert.ok(w.length > 5, b);
   assert.match(blockWords('spread', RULES)[1], /20 or more/); assert.deepEqual(blockWords('', RULES), ['', '']);
 });
 
@@ -56,18 +57,25 @@ test('games still to tip are grouped by start, with the stretch their first half
   assert.equal(G[0].from - G[0].at, 6 * 60000); assert.equal(G[0].to - G[0].at, 47 * 60000);
 });
 
-test('deviations and held times are written one way', () => {
-  assert.deepEqual([3.361, -0.129, null].map(sigma), ['+3.36σ', '−0.13σ', '–']);
+test('edges and held times are written one way', () => {
+  assert.deepEqual([3.361, -1.29, 0.02, -0.03, null].map(edge), ['+3.4', '−1.3', '0.0', '0.0', '–']);
   assert.deepEqual([0, 58.9, 125].map(mss), ['0:00', '0:58', '2:05']);
 });
 
+test('what stands behind the number is one sentence, and never claims more than it shows', () => {
+  assert.equal(behindWords({ fouls: 12, usualFouls: 8, pace: 4 }), 'More fouls and a faster game than usual. Both tend to last.');
+  assert.equal(behindWords({ fouls: 12, usualFouls: 8, pace: 0 }), 'More fouls than usual, which means more free throws to come.');
+  assert.equal(behindWords({ fouls: 8, usualFouls: 8, pace: 5 }), 'A faster game than usual, which tends to last.');
+  assert.equal(behindWords({ fouls: 8, usualFouls: 8.4, pace: -1 }), 'Fouls and pace are both close to usual.');
+});
+
 test('an open signal says whether it can still be bet', () => {
-  const lim = { lastMinute: 38, lead: 15 }, say2 = (now) => signalWords(now, lim);
+  const lim = { lastMinute: 20, lead: 15 }, say2 = (now) => signalWords(now, lim);
   assert.deepEqual(say2({ state: 'on', line: 147.5, price: -118, quoted: true, moved: false }), { text: 'Still on at 147.5 (−118)', on: true });
   assert.equal(say2({ state: 'on', line: 146.5, price: 105, quoted: true, moved: true }).text, 'Still on at 146.5 (+105)');
   assert.equal(say2({ state: 'on', line: 71, price: -115, quoted: false, moved: false }).text, 'Still on at 71.0', 'an estimated price is not shown as a quote');
   assert.deepEqual(say2({ state: 'gone', line: 144.5, moved: true }), { text: 'Edge gone at 144.5', on: false });
-  assert.equal(say2({ state: 'off', why: 'late' }).text, 'Past minute 38, where signals stop');
+  assert.equal(say2({ state: 'off', why: 'late' }).text, 'Past halftime, where signals stop');
   assert.equal(say2({ state: 'off', why: 'lopsided' }).text, 'Lead of 15 or more, where signals are off');
   assert.equal(say2({ state: 'none' }).on, false);
   assert.equal(say2(null).text, 'No live line right now');
@@ -98,12 +106,12 @@ test('the rule is said in one line, for the rule of the slate in view', async ()
   const { RULE_HISTORY } = await import('../js/model.js');
   const now = RULE_HISTORY[RULE_HISTORY.length - 1];
   for (const r of RULE_HISTORY) { assert.ok(RULE_BRIEF[r.version], `a table line for ${r.version}`); assert.ok(ruleLine({ version: r.version, since: 'x' }), `a board line for ${r.version}`); }
-  assert.equal(ruleLine({ version: now.version, since: 'Nov 25', current: true, dev: 1.337 }),
-    'Signal rule since Nov 25: overs only, three-minute average gap of 2 deviations (2.7 points today), held 2 minutes, minutes 4 to 34, and the model’s chance at least 5 points over the price’s break-even.');
+  assert.equal(ruleLine({ version: now.version, since: 'Dec 28', current: true, dev: 1.337 }),
+    'Signal rule since Dec 28: overs only, model 3.5 points or more over the line for 2 minutes, first half only, and the model’s chance at least 5 points over the price’s break-even.');
   assert.equal(ruleLine({ version: '2026-11-22.1', since: 'Nov 22', dev: 1.46 }),
     'Signal rule on this slate (since Nov 22): three-minute average gap of 2 deviations (2.9 points that day), logged when first reached, minutes 4 to 34, and the model’s chance at least 5 points over the price’s break-even.');
-  assert.match(ruleLine({ version: now.version, since: 'Nov 25', before: true }), /^From before the record began, and judged afterwards under the rule now in force: overs only, three-minute average gap of 2 deviations, held 2 minutes/);
-  assert.match(ruleLine({ version: now.version, since: 'Dec 6', current: true, today: false, dev: 1.25 }), /2\.5 points that day/, 'a past slate under the rule still in force');
+  assert.match(ruleLine({ version: '2026-12-06.1', since: 'Dec 6', before: true }), /^From before the record began, and judged afterwards: overs only, three-minute average gap of 2 deviations, held 2 minutes/);
+  assert.match(ruleLine({ version: '2026-12-06.1', since: 'Dec 6', today: false, dev: 1.25 }), /2 deviations \(2\.5 points that day\)/, 'a slate under the rule before it keeps its own words');
   assert.equal(ruleLine({ version: 'nope' }), '');
 });
 

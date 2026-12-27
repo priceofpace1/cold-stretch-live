@@ -8,25 +8,40 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export function overviewHead(d) {
   if (!d.loaded) return 'Loading the slate.';
   if (d.on && d.on.length) return `${plural(d.on.length, 'signal')} standing. ${d.on[0].call}, ${d.on[0].name}.`;
-  if (d.live) return `${plural(d.live, 'live market')}, no signal standing.${d.near ? ` Closest: ${d.near.name}, ${d.near.dev.toFixed(1)} deviations.` : ''}`;
+  if (d.live) return `${plural(d.live, 'live market')}, no signal standing.${d.near ? ` Closest: ${d.near.name}, ${d.near.dev.toFixed(1)} points over the line.` : ''}`;
   return d.ahead ? `No live markets. ${plural(d.ahead.n, 'game')} next, from ${d.ahead.when}.` : 'No live markets.';
 }
 
 /**
- * How often a game standing at this deviation sent an alert (2.5 deviations, held two minutes) within the next ten
- * minutes: every reading of the 37 slates to December 23, 2026, by half. A count of what has happened, not a forecast of
- * the bet. Returns a share, or null outside the minutes a signal can fire.
+ * How often a game standing at this edge, in points, went on to signal within the next ten minutes: every first-half reading
+ * of the 28 slates from November 26 to December 23, 2026. A count of what has happened, not a forecast of the bet. Returns
+ * a share, or null outside the minutes a signal can fire.
  */
-const CHANCE = Object.freeze({ first: [[1, 0.004], [1.5, 0.01], [2, 0.04], [2.5, 0.14], [Infinity, 0.52]], later: [[1.5, 0.003], [2, 0.02], [2.5, 0.08], [Infinity, 0.46]] });
-export function alertChance(dev, minute) {
-  if (dev == null || !(minute >= 4 && minute < 20)) return null;
-  return CHANCE.first.find(([below]) => dev < below)[1];
+const CHANCE = Object.freeze({ early: [[1, 0.002], [1.5, 0.004], [2, 0.02], [2.5, 0.05], [3, 0.11], [3.5, 0.23], [Infinity, 0.58]], end: [[2, 0.001], [2.5, 0.01], [3, 0.04], [3.5, 0.13], [Infinity, 0.57]] });
+export function alertChance(edge, minute) {
+  if (edge == null || !(minute >= 4 && minute < 20)) return null;
+  return CHANCE[minute < 17 ? 'early' : 'end'].find(([below]) => edge < below)[1];
 }
 export const chanceText = (p) => (p == null ? '–' : p < 0.0095 ? '<1%' : `${Math.round(100 * p)}%`);
 
 const mss = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-const sigma = (v) => (v == null ? '–' : `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}σ`);
-export { sigma, mss };
+/** An edge in points, with its sign. */
+const edge = (v) => (v == null || !Number.isFinite(v) ? '–' : `${v < -0.05 ? '−' : v > 0.05 ? '+' : ''}${Math.abs(v).toFixed(1)}`);
+export { edge, mss };
+
+/**
+ * What stands behind the number, in a sentence. d: { fouls, usualFouls, pace (possessions over the usual) }.
+ */
+export function behindWords(d) {
+  const f = d.usualFouls == null ? 0 : d.fouls - d.usualFouls, F = f >= 2 ? 1 : f <= -2 ? -1 : 0, P = d.pace >= 2 ? 1 : d.pace <= -2 ? -1 : 0;
+  if (F > 0 && P > 0) return 'More fouls and a faster game than usual. Both tend to last.';
+  if (F < 0 && P < 0) return 'Fewer fouls and a slower game than usual. Both tend to last.';
+  if (F > 0) return `More fouls than usual, which means more free throws to come${P < 0 ? ', though the game is slow' : ''}.`;
+  if (P > 0) return `A faster game than usual, which tends to last${F < 0 ? ', though few fouls' : ''}.`;
+  if (F < 0) return 'Fewer fouls than usual, which holds the number down.';
+  if (P < 0) return 'A slower game than usual, which holds the number down.';
+  return 'Fouls and pace are both close to usual.';
+}
 
 /**
  * The rule as six tests, each with where the game stands on it.
@@ -35,7 +50,7 @@ export { sigma, mss };
 export function confirmChecks(d, r) {
   const has = (v) => v != null && Number.isFinite(v), pct = (v, n = 0) => `${(100 * v).toFixed(n)}%`;
   return [
-    { text: `Deviation ${r.buyDev.toFixed(1)}σ or more`, value: sigma(d.dev), ok: has(d.dev) && d.dev >= r.buyDev },
+    { text: `Edge ${r.buyDev.toFixed(1)} points or more`, value: edge(d.dev), ok: has(d.dev) && d.dev >= r.buyDev },
     { text: `Held ${r.holdSec / 60} minutes`, value: has(d.held) ? mss(d.held) : '0:00', ok: has(d.held) && d.held >= r.holdSec - r.holdSlackSec },
     { text: `First half, from minute ${r.firstMinute}`, value: has(d.minute) ? d.minute.toFixed(1) : '–', ok: has(d.minute) && d.minute >= r.firstMinute && d.minute < r.lastMinute },
     { text: `Pregame spread under ${r.blowoutSpread}`, value: has(d.spread) ? Math.abs(d.spread).toFixed(1) : '–', ok: has(d.spread) && Math.abs(d.spread) < r.blowoutSpread },
@@ -50,9 +65,10 @@ export function blockWords(b, r) {
     noline: ['no pregame line', 'The sportsbook posted no pregame total, so there is nothing to measure this game against.'],
     spread: [`spread ${r.blowoutSpread} or more`, `Signals are off in games with a pregame spread of ${r.blowoutSpread} or more, where the model runs high.`],
     early: [`before minute ${r.firstMinute}`, `Signals start at minute ${r.firstMinute}.`],
-    late: ['second half', 'Signals are first half only. After halftime a gap like this has not paid.'],
+    late: ['second half', 'Signals are first half only. After halftime the same gap has been worth less.'],
     lead: [`lead ${r.blowoutLead} or more`, `Signals are off while the lead is ${r.blowoutLead} or more. This game comes back if it tightens.`],
     dark: ['no live line', 'Paused. The sportsbook is not showing a live line; this resumes by itself when it does.'],
+    nobox: ['no foul count', 'Paused. The live box score is not coming through, and the number needs it.'],
     stalled: ['score feed stalled', 'Paused. The score feed has stopped following the game; this resumes by itself when it does.'],
   };
   return W[b] || ['', ''];
@@ -62,7 +78,7 @@ export function blockWords(b, r) {
 export function whyNot(d, r) {
   if (d.dev == null) return 'Measuring. The average needs three minutes of readings.';
   if (d.dev < 0) return 'The market is above the model. Only overs signal.';
-  if (d.dev < r.buyDev) return `Needs ${(r.buyDev - d.dev).toFixed(2)}σ more, held for ${r.holdSec / 60 === 2 ? 'two' : r.holdSec / 60} minutes.`;
+  if (d.dev < r.buyDev) return `Needs ${Math.max(0.1, r.buyDev - d.dev).toFixed(1)} points more, held for ${r.holdSec / 60 === 2 ? 'two' : r.holdSec / 60} minutes.`;
   if (d.held == null) return 'Past the threshold, and measuring how long it has held.';
   if (d.held < r.holdSec - r.holdSlackSec) return `Past the threshold. Held ${mss(d.held)} of the ${mss(r.holdSec)} it needs.`;
   return 'Past the threshold and held, but the price leaves too little room.';
@@ -142,7 +158,7 @@ export const RULE_BRIEF = Object.freeze({
   '2026-11-22.1': 'the three-minute average gap 2 deviations out, logged the moment it got there, minutes 4 to 34, game totals only',
   '2026-11-25.1': 'the three-minute average gap 2 deviations out and held there 2 minutes, minutes 4 to 34, game totals only, nothing on a stalled score feed',
   '2026-12-06.1': 'overs only: the three-minute average gap 2 deviations out on the over and held there 2 minutes, minutes 4 to 34, game totals only, nothing on a stalled score feed',
-  '2026-12-28.1': 'overs only: the three-minute average gap 2.5 deviations out on the over and held there 2 minutes, first half only',
+  '2026-12-28.1': 'overs only: the new number, which counts fouls and possessions, 3.5 points over the line on its three-minute average and held there 2 minutes, first half only',
 });
 /** The same rules as the board says them: shorter, with the distance in points where the day's deviation is known. */
 const RULE_SHORT = Object.freeze({
@@ -150,24 +166,24 @@ const RULE_SHORT = Object.freeze({
   '2026-11-22.1': (pts) => `three-minute average gap of 2 deviations${pts}, logged when first reached, minutes 4 to 34`,
   '2026-11-25.1': (pts) => `three-minute average gap of 2 deviations${pts}, held 2 minutes, minutes 4 to 34`,
   '2026-12-06.1': (pts) => `overs only, three-minute average gap of 2 deviations${pts}, held 2 minutes, minutes 4 to 34`,
-  '2026-12-28.1': (pts) => `overs only, three-minute average gap of 2.5 deviations${pts}, held 2 minutes, first half only`,
+  '2026-12-28.1': () => 'overs only, model 3.5 points or more over the line for 2 minutes, first half only',
 });
 export function ruleLine(d) {
   const short = RULE_SHORT[d.version];
   if (!short) return '';
   const said = `${short(d.dev ? ` (${(2 * d.dev).toFixed(1)} points ${d.current && d.today !== false ? 'today' : 'that day'})` : '')}, and the model’s chance at least 5 points over the price’s break-even.`;
-  if (d.before) return `From before the record began, and judged afterwards under the rule now in force: ${said}`;
+  if (d.before) return `From before the record began, and judged afterwards: ${said}`;
   return `${d.current ? `Signal rule since ${d.since}` : `Signal rule on this slate (since ${d.since})`}: ${said}`;
 }
 
 /**
  * The two halves of the live board. `on`: a signal stands. `callable`: the game is inside the rule's window, spread and
- * lead. `dev`: the three-minute average gap in deviations with its sign, null where there is no line. A game that can
+ * lead. `dev`: the three-minute average edge in points with its sign, null where there is no line. A game that can
  * signal is one whose signal stands, or that is callable and measured; every other live game cannot right now.
  */
 export const canSignal = (x) => !!(x.on || (x.callable && x.dev != null));
 
-/** The board's order, for sort(): standing signals, then games that can signal, then those that cannot, each from the highest deviation down; games with no line last. */
+/** The board's order, for sort(): standing signals, then games that can signal, then those that cannot, each from the biggest edge down; games with no line last. */
 export function nearer(a, b) {
   const group = (x) => (x.on ? 3 : canSignal(x) ? 2 : x.dev != null ? 1 : 0), v = (x) => (x.dev == null ? -99 : x.dev);
   return group(b) - group(a) || v(b) - v(a);

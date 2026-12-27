@@ -9,6 +9,7 @@ export const RULES = Object.freeze({
   buyDev: 3.5, // points the average needs for a signal
   leanDev: 2.5, // the watch tier
   boxOldSec: 180, // a box score older than this is not read: such a reading is passed over
+  boxLateSec: 900, // after halftime, where nothing can signal, an older one still gives a number to show
   margin: 0.05, // and the chance must beat the price's break-even by this much
   windowSec: 180, // seconds averaged
   carrySec: 60, // the reading just before the window is carried forward if it is no older than this
@@ -54,7 +55,7 @@ export const RULE_HISTORY = Object.freeze([
   { since: '20261122', version: '2026-11-22.1', change: 'Signals stop at minute 34, not 38: the model knows nothing of fouling and clock play. An average needs three readings of its own covering two and a half minutes, and the recorder keeps a reading every 30 seconds. Team totals are dropped: their lines were implied from the total and spread, and their price was an estimate.' },
   { since: '20261125', version: '2026-11-25.1', change: 'No signal on a stalled score feed: when the game clock has stood for five minutes, when four points have gone up or the sportsbook total has moved four points while it stood, or when a game is first seen already standing still. Signals logged on such readings before this date are marked and left out of the headline record. A signal now waits for its gap to hold: the three-minute average must stay two deviations out for a further two minutes, and the signal is logged at the line and price showing then. On the slates recorded through November 24, signals that had held two minutes won 22 of 31, and the others were close to break-even. The rule was installed at about 8 PM Central on November 24, during that slate, and no further signal was logged for it.' },
   { since: '20261206', version: '2026-12-06.1', change: 'Unders dropped: the rule calls overs only. The test for an over is unchanged, so the overs logged since November 25 and those logged from this date are read as one record. Unders logged before this date are no longer shown or counted.' },
-  { since: '20261228', version: '2026-12-28.1', change: 'A new number, and one threshold for signals and alerts. The model now counts possessions, fouls, free throws, turnovers and offensive rebounds as well as the score. It was fitted on 34,803 games from 2018-19 to December 2025. An over is a signal when that number stands 3.5 points or more above the live total, on its three-minute average, for two minutes in the first half. Replayed on the 37 slates to December 23, that went 63–31. The change was made on past results, before the review planned at 150 signals (139 were graded), so the record starts again from nothing and every earlier one is kept.' },
+  { since: '20261228', version: '2026-12-28.1', change: 'A new number, and one threshold for signals and alerts. The model now counts possessions, fouls, free throws, turnovers and offensive rebounds as well as the score. It was fitted on 34,803 games from 2018-19 to December 2025. An over is a signal when that number stands 3.5 points or more above the live total, on its three-minute average, for two minutes in the first half. Replayed on the 37 slates to December 23, that went 67–33. The change was made on past results, before the review planned at 150 signals (139 were graded), so the record starts again from nothing and every earlier one is kept.' },
 ]);
 
 /**
@@ -190,11 +191,15 @@ export function createModel(json) {
     return at(lo) * (1 - w) + at(lo + 1) * w;
   }
 
+  const foulRow = new Map(pace && pace.fouls ? pace.fouls : []);
+  /** Fouls both teams have usually been called for by minute t. */
+  const usualFouls = (t) => { const m = Math.min(36, Math.max(2, t)), lo = Math.min(35, Math.floor(m)); return foulRow.size ? foulRow.get(lo) * (1 - (m - lo)) + foulRow.get(lo + 1) * (m - lo) : null; };
+
   /**
    * The game total as the rule reads it at elapsed minute t: pregame pace for the time left, corrected for the score, the
    * possessions played, fouls, free throws, turnovers and offensive rebounds. x is a complete box reading: [unixSeconds,
    * minute, then away and home: field-goal attempts, free-throw attempts, offensive rebounds, turnovers, fouls].
-   * Returns { n, fouls, pace, usual }: the number, fouls so far, and possessions over the usual. Null outside the minutes
+   * Returns { n, fouls, usualFouls, pace, score }: the number, fouls so far and the usual count, possessions over the usual, points over pregame pace. Null outside the minutes
    * it was fitted on. Mirrors number_at in recorder/record.py.
    */
   function numberAt(pre, t, awayPts, homePts, x) {
@@ -204,7 +209,7 @@ export function createModel(json) {
     const q = { s: awayPts + homePts - total * share, pp: over, pre: total, spr: Math.abs(hsp), lead: hsp <= 0 ? homePts - awayPts : awayPts - homePts, al: Math.abs(awayPts - homePts), ft, fo, to, orb };
     let n = awayPts + homePts + total * (1 - share) + pace.intercept + pace.time[0] * u + pace.time[1] * u * u;
     for (const [k, c] of Object.entries(pace.inputs)) n += (c[0] + c[1] * u + c[2] * u * u) * q[k];
-    return { n, fouls: Math.round(fo), pace: over, usual: norm };
+    return { n, fouls: Math.round(fo), usualFouls: usualFouls(x[1]), pace: over, score: q.s };
   }
 
   function coef(t) {
@@ -333,7 +338,7 @@ export function createModel(json) {
       if (r[4] != null) { run.lo = run.lo == null ? r[4] : Math.min(run.lo, r[4]); run.hi = run.hi == null ? r[4] : Math.max(run.hi, r[4]); }
       if (r[4] == null || r[5] == null || r[1] < RULES.averageFrom) continue;
       let num;
-      if (opts.box) { let x = null; for (const b of opts.box) { if (b[0] > r[0]) break; x = b; } num = x && r[0] - x[0] <= RULES.boxOldSec ? numberAt(pre, r[1], r[2], r[3], x) : null; }
+      if (opts.box) { let x = null; for (const b of opts.box) { if (b[0] > r[0]) break; x = b; } num = x && r[0] - x[0] <= (r[1] < RULES.lastMinute ? RULES.boxOldSec : RULES.boxLateSec) ? numberAt(pre, r[1], r[2], r[3], x) : null; }
       const j = judge(pre, r[1], r[2], r[3], r[4], r[5], { ...opts, num });
       // A reading taken while the score feed was not following the game has no average and empties the window, so
       // nothing is judged on it and the average starts again once the feed moves.

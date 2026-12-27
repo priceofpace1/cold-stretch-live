@@ -10,12 +10,12 @@ const stepFor = (span, most, steps) => steps.find((x) => span / x <= most) || st
 
 /**
  * One market through the game, on the clock on the wall: the sportsbook's live total as a stepped line, the model's
- * projection as a smooth one, the space between them shaded; under it the three-minute average deviation against the
+ * projection as a smooth one, the space between them shaded; under it the three-minute average edge, in points, against the
  * level a signal needs, shaded where it is past it.
  *
  * d: { rows: [{ ts, t, line, fair, dev }], signals: [{ ts, line }], buy, final, timeLabel(ts), h, hd, label, onRead(row|null) }.
  * A hole of four minutes or more in which the game clock ran on is left as a hole: nobody read the line there. The
- * deviation stops wherever there was no full average to draw.
+ * edge stops wherever there was no full average to draw.
  */
 export function marketChart(host, d) {
   const W = Math.max(280, host.clientWidth), narrow = W < 560, H = d.h || (narrow ? 176 : 300), HD = d.hd || (narrow ? 78 : 112), gut = 56, axis = 22, top = 8;
@@ -27,7 +27,7 @@ export function marketChart(host, d) {
   if (showFinal) { lo = Math.min(lo, d.final); hi = Math.max(hi, d.final); }
   const pad = Math.max(1.2, (hi - lo) * 0.08); lo -= pad; hi += pad;
   const y = d3.scaleLinear([lo, hi], [H - top, top]);
-  const dev = rows.filter((r) => r.dev != null), dlo = Math.max(-4, Math.min(-1, d3.min(dev, (r) => r.dev) ?? -1)), dhi = Math.min(6, Math.max(d.buy + 1, d3.max(dev, (r) => r.dev) ?? 3));
+  const dev = rows.filter((r) => r.dev != null), dlo = Math.max(-6, Math.min(-1.5, d3.min(dev, (r) => r.dev) ?? -1.5)), dhi = Math.min(9, Math.max(d.buy + 1.5, d3.max(dev, (r) => r.dev) ?? 4));
   const y0 = H + (narrow ? 26 : 28), z = d3.scaleLinear([dlo - 0.2, dhi + 0.2], [H + HD - 6, y0]).clamp(true);
   const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H + HD + axis}`).attr('role', 'img').attr('aria-label', d.label || 'Market total and model projection');
   const add = (parent, tag, at) => { const e = parent.append(tag); for (const k in at) e.attr(k, at[k]); return e; };
@@ -62,10 +62,10 @@ export function marketChart(host, d) {
   chip(ym, f1(end.line), 'is-mk'); chip(yf, f1(end.fair), 'is-md');
 
   add(svg, 'line', { class: 'dv0', x1: 0, x2: W, y1: H, y2: H });
-  add(svg, 'text', { class: 'ax is-t', x: 0, y: H + 16 }).text(narrow ? 'Deviation' : 'Deviation, three-minute average');
+  add(svg, 'text', { class: 'ax is-t', x: 0, y: H + 16 }).text(narrow ? 'Edge, points' : 'Edge in points, three-minute average');
   if (dlo < 0) { add(svg, 'line', { class: 'gr', x1: 0, x2: R, y1: z(0), y2: z(0) }); if (z(0) - z(d.buy) > 16) add(svg, 'text', { class: 'ax', x: W - 5, y: z(0), dy: '0.34em', 'text-anchor': 'end' }).text('0'); }
   add(svg, 'line', { class: 'th', x1: 0, x2: R, y1: z(d.buy), y2: z(d.buy) });
-  add(svg, 'text', { class: 'ax is-th', x: W - 5, y: z(d.buy), dy: '0.34em', 'text-anchor': 'end' }).text(`${d.buy.toFixed(1)}σ`);
+  add(svg, 'text', { class: 'ax is-th', x: W - 5, y: z(d.buy), dy: '0.34em', 'text-anchor': 'end' }).text(`+${d.buy.toFixed(1)}`);
   for (const p of parts(dev, 200, 0)) {
     add(svg, 'path', { class: 'ov', d: d3.area().x((r) => x(r.ts)).y0(z(d.buy)).y1((r) => z(Math.max(d.buy, r.dev)))(p) });
     add(svg, 'path', { class: 'dv', d: d3.line().x((r) => x(r.ts)).y((r) => z(r.dev))(p) });

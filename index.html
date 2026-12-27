@@ -13,7 +13,7 @@
 <meta property="og:title" content="The Price of Pace">
 <meta property="og:description" content="Compare college basketball live totals with our model. Inspect the original odds, model estimate and result for each graded over.">
 <meta property="og:url" content="https://priceofpace.com/">
-<meta property="og:image" content="https://priceofpace.com/og-mark.png?v=61">
+<meta property="og:image" content="https://priceofpace.com/og-mark.png?v=62">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Price of Pace">
@@ -24,7 +24,7 @@
 <meta name="apple-mobile-web-app-title" content="Price of Pace">
 <link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/geist-mono.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=61">
+<link rel="stylesheet" href="css/app.css?v=62">
 <script>
   // Private preview: nothing is drawn until the page knows this reader is let in. See js/access.js.
   try { if (document.documentElement.getAttribute('data-gate') === 'on') document.documentElement.className += ' gated'; } catch (e) {}
@@ -108,7 +108,7 @@
     </section>
     <details id="gate-method">
       <summary>Method and grading</summary>
-      <p>The model estimates the combined final score from the game so far. The current rule requires the model’s probability to clear the quoted price’s break-even probability by at least five percentage points.</p>
+      <p>The model estimates the combined final score from the score, the pace and the fouls so far. The current rule needs that estimate to sit 3.5 points or more above the live total for two minutes in the first half, at a price the model’s probability clears by at least five percentage points.</p>
       <p>For an over, the final total must exceed the logged line. Each win earns the payout at the recorded odds and each loss costs one unit. A tie returns the stake.</p>
       <p>Win rate and return use wins and losses only. Pending results, pushes, stalled-feed exclusions and team totals do not count. This history includes only overs, even for periods when the model also called unders. The rules changed during the sample.</p>
       <div id="gate-rules"></div>
@@ -167,7 +167,7 @@
   <section id="view-board">
     <h1 class="sr" id="lead-head">Loading the slate.</h1>
     <aside class="primer" id="primer" aria-label="How to read this site" hidden>
-      <p><b>Market</b> is the sportsbook’s live total. <b>Model</b> is what the score and the clock say it should be. <b>Deviation</b> is the gap between them, averaged over three minutes. Past 2.5σ for two minutes in the first half, the over is a signal: it goes to phones and is graded on the final score.</p>
+      <p><b>Market</b> is the sportsbook’s live total. <b>Model</b> is where the total should be, from the score, the pace and the fouls. <b>Edge</b> is how far the model sits above the market, in points, averaged over three minutes. At 3.5 points for two minutes in the first half, the over is a signal: it goes to phones and is graded on the final score.</p>
       <p class="primer-foot"><button type="button" class="key is-primary" id="primer-ok">Got it</button><a href="#/about">Full method</a></p>
     </aside>
     <dl class="stats" id="ov-stats"></dl>
@@ -179,8 +179,8 @@
               <div class="mp-id"><h2 id="mp-name"></h2><p class="num" id="mp-score"></p></div>
               <p class="mp-gap" id="mp-gap-box"><b class="num" id="mp-gap"></b><i id="mp-gap-u"> pts</i><span id="mp-gap-l">Model vs. market</span></p>
               <dl class="mp-figs">
-                <div><dt>Market</dt><dd id="f-market" data-v></dd></div><div class="is-md"><dt>Model</dt><dd id="f-model" data-v></dd></div><div><dt>Gap</dt><dd id="f-gap" data-v></dd></div>
-                <div><dt>Deviation</dt><dd id="f-dev" data-v></dd></div><div><dt>Pregame</dt><dd id="f-pre" data-v></dd></div><div><dt id="f-pace-l">On pace</dt><dd id="f-pace" data-v></dd></div>
+                <div><dt>Market</dt><dd id="f-market" data-v></dd></div><div class="is-md"><dt>Model</dt><dd id="f-model" data-v></dd></div><div><dt>Edge</dt><dd id="f-dev" data-v></dd></div>
+                <div><dt>Fouls</dt><dd id="f-fouls" data-v></dd></div><div><dt>Pregame</dt><dd id="f-pre" data-v></dd></div><div><dt id="f-pace-l">On pace</dt><dd id="f-pace" data-v></dd></div>
               </dl>
             </div>
             <div class="mp-plot">
@@ -211,10 +211,10 @@
                 <ul class="checks" id="cf-rows"></ul>
                 <p class="note" id="cf-note"></p>
               </section>
-              <section class="pane" id="mp-track">
-                <div class="pane-h"><h3>This method</h3><span id="tr-since"></span></div>
-                <dl class="kv" id="tr-kv"></dl>
-                <p class="note" id="tr-say"></p>
+              <section class="pane" id="mp-behind" hidden>
+                <div class="pane-h"><h3>Behind the number</h3><span id="bh-when"></span></div>
+                <dl class="kv" id="bh-kv"></dl>
+                <p class="note" id="bh-say"></p>
               </section>
             </div>
           </section>
@@ -223,9 +223,9 @@
           <section class="pane-x" aria-labelledby="eq-h">
             <div class="pane-h"><h2 id="eq-h">What counts as a signal</h2><span id="mt-n"></span></div>
             <div class="meter" id="mt-meter"><b></b></div>
-            <p class="say">The model sits 2.5σ above the market and stays there two minutes, in the first half. Take the over at the line shown or lower.</p>
+            <p class="say">The model sits 3.5 points or more above the market for two minutes in the first half. Take the over at the line shown or lower.</p>
             <p class="note" id="mt-say"></p>
-            <p class="note"><a href="#/record">How it compares with other triggers</a></p>
+            <p class="note"><a href="#/record">How it has been tested</a></p>
           </section>
           <section class="pane-x" id="last-block" aria-labelledby="last-h" hidden>
             <div class="pane-h"><h2 id="last-h">Last slate</h2><span id="last-sum"></span></div>
@@ -237,9 +237,9 @@
         <p class="say" id="ov-note" hidden></p>
         <section id="scan-block" aria-labelledby="scan-h" hidden>
           <div class="scan-top"><h2 id="scan-h">Closest to a signal</h2><a href="#/markets" id="scan-all"></a></div>
-          <div class="scan-row scan-head" aria-hidden="true"><span>Matchup</span><span class="c-ck">Clock</span><span>Market</span><span>Model</span><span>Dev<i class="nar">iation</i></span><span class="c-ch">Chance</span></div>
+          <div class="scan-row scan-head" aria-hidden="true"><span>Matchup</span><span class="c-ck">Clock</span><span>Market</span><span>Model</span><span>Edge</span><span class="c-ch">Chance</span></div>
           <div id="scan-rows"></div>
-          <p class="note scan-note">Chance: how often a game at this deviation sent an alert within ten minutes, on 37 slates to December 23.</p>
+          <p class="note scan-note">Edge in points.<span class="m-hide"> Chance: how often a game at that edge went on to signal within ten minutes, on 28 slates to December 23.</span></p>
         </section>
         <section class="soon" id="soon" aria-labelledby="soon-h" hidden>
           <div class="pane-h"><h2 id="soon-h">Coming up</h2><span id="soon-sub"></span></div>
@@ -264,7 +264,7 @@
     <div class="mk" id="stand" hidden>
       <div class="mk-row mk-head" id="stand-head">
         <button type="button" class="th" data-sort="game">Matchup</button><button type="button" class="th" data-sort="clock">Clock</button><span class="c-score">Score</span>
-        <button type="button" class="th r" data-sort="pre" title="The sportsbook’s total before the tip">Pregame</button><button type="button" class="th r" data-sort="pace" title="Where the total lands if scoring keeps the rate it has had so far. Sorts by how far that is from the pregame total">On pace</button><button type="button" class="th r" data-sort="book">Market</button><button type="button" class="th r" data-sort="fair">Model</button><button type="button" class="th r" data-sort="gap">Gap</button><button type="button" class="th r" data-sort="dev">Dev<i class="nar">iation</i></button><button type="button" class="th r" data-sort="held" title="How long the gap has stood past two deviations">Held</button><span class="c-trend">Since the tip</span><button type="button" class="th" data-sort="near" title="Closest to a signal first">Status</button>
+        <button type="button" class="th r" data-sort="pre" title="The sportsbook’s total before the tip">Pregame</button><button type="button" class="th r" data-sort="pace" title="Where the total lands if scoring keeps the rate it has had so far. Sorts by how far that is from the pregame total">On pace</button><button type="button" class="th r" data-sort="book">Market</button><button type="button" class="th r" data-sort="fair">Model</button><button type="button" class="th r" data-sort="gap" title="Model less market on this reading">Gap</button><button type="button" class="th r" data-sort="dev" title="The gap in points, averaged over three minutes">Edge</button><button type="button" class="th r" data-sort="held" title="How long the edge has stood at 3.5 points or more">Held</button><span class="c-trend">Since the tip</span><button type="button" class="th" data-sort="near" title="Closest to a signal first">Status</button>
       </div>
       <div id="stand-rows"></div>
     </div>
@@ -315,7 +315,7 @@
       <p class="note"><a href="#/record" id="ledger-csv" download="price-of-pace-signals.csv">Download every signal as a spreadsheet file (CSV)</a>. One row per signal as it was logged: time, game, side, line, price, model number, rule, result. Rows are never edited after logging; a signal left out of the figures is marked, not removed.</p>
       <div class="sheet" id="ledger-sheet">
         <table>
-          <thead><tr><th>Slate</th><th>Game</th><th>Market</th><th>Side</th><th>Clock</th><th>Score</th><th class="r">Line</th><th class="r">Price</th><th class="r">Model</th><th class="r">Deviations</th><th class="r">Chance</th><th class="r">Final</th><th>Result</th></tr></thead>
+          <thead><tr><th>Slate</th><th>Game</th><th>Market</th><th>Side</th><th>Clock</th><th>Score</th><th class="r">Line</th><th class="r">Price</th><th class="r">Model</th><th class="r">Edge</th><th class="r">Chance</th><th class="r">Final</th><th>Result</th></tr></thead>
           <tbody id="ledger-rows"></tbody>
         </table>
       </div>
@@ -346,7 +346,7 @@
         <div class="pane-h"><h2>As logged</h2></div>
         <div class="sheet" id="sig-sheet">
           <table>
-            <thead><tr><th>Market</th><th>Side</th><th>Clock</th><th>Score</th><th class="r">Line</th><th class="r">Model</th><th class="r">Deviations</th><th class="r">Chance</th><th class="r">Final</th><th>Result</th></tr></thead>
+            <thead><tr><th>Market</th><th>Side</th><th>Clock</th><th>Score</th><th class="r">Line</th><th class="r">Model</th><th class="r">Edge</th><th class="r">Chance</th><th class="r">Final</th><th>Result</th></tr></thead>
             <tbody id="sig-rows"></tbody>
           </table>
         </div>
@@ -359,11 +359,18 @@
     <h1 class="sr" id="rec-head">Performance</h1>
     <section class="pane-x pf-now" aria-labelledby="pf-h">
       <div class="pane-h"><h2 id="pf-h">Current method</h2></div>
-      <p class="say">Over, when the model holds 2.5σ above the market for two minutes in the first half.</p>
+      <p class="say">Take the over when the model, which counts fouls and pace as well as the score, sits 3.5 points or more above the live line for two minutes in the first half.</p>
       <dl class="stats" id="pf-stats"></dl>
       <p class="note" id="pf-say"></p>
     </section>
     <div class="cols cols-32">
+      <section class="pane-x" id="past-block" aria-labelledby="past-h" hidden>
+        <div class="pane-h"><h2 id="past-h">Tested on eight past seasons</h2><span id="past-n"></span></div>
+        <p class="said-key past-key"><i class="k-said"></i>Break-even<i class="k-won"></i>Won</p>
+        <div id="past-rows"></div>
+        <p class="note" id="past-note"></p>
+        <p class="note" id="past-now"></p>
+      </section>
       <section class="pane-x" id="sep-block" aria-labelledby="sep-h">
         <div class="pane-h"><h2 id="sep-h">How the triggers compare</h2><span id="sep-n"></span></div>
         <table class="data is-sep">
@@ -371,11 +378,6 @@
           <tbody id="sep-rows"></tbody>
         </table>
         <p class="note" id="sep-note"></p>
-      </section>
-      <section class="pane-x" id="said-block" aria-labelledby="said-h">
-        <div class="pane-h"><h2 id="said-h">Stated chance against results</h2><span class="said-key"><i class="k-said"></i>Model said<i class="k-won"></i>Won</span></div>
-        <div id="said-rows"></div>
-        <p class="note" id="said-note"></p>
       </section>
     </div>
     <div class="cols cols-32">
@@ -387,6 +389,11 @@
           <div><dt>From the line a minute later</dt><dd id="m-late">–</dd></div>
         </dl>
         <p class="note" id="m-note"></p>
+      </section>
+      <section class="pane-x" id="said-block" aria-labelledby="said-h">
+        <div class="pane-h"><h2 id="said-h">Stated chance against results</h2><span class="said-key"><i class="k-said"></i>Model said<i class="k-won"></i>Won</span></div>
+        <div id="said-rows"></div>
+        <p class="note" id="said-note"></p>
       </section>
     </div>
     <details class="fold" id="rule-block" hidden><summary>Earlier versions and their records</summary><div class="fold-body">
@@ -448,7 +455,7 @@
 
       <div class="block">
         <h3>What each rule would have done</h3>
-        <p class="note">Every rule here runs on the same readings, so the rule is chosen on results and not by feel. Readings are 30 seconds apart since November 22 and about a minute apart before. One deviation is the usual spread of the three-minute average, about a point and a half for a game total. November 17 is measured against itself; every later slate uses only the slates before it. The last row is the signal applied only where it is switched off, to test that choice. It is not in the record.</p>
+        <p class="note">Every rule here runs on the same readings, so the rule is chosen on results and not by feel. The rows in points need a box score, which has been recorded since November 26. Readings are 30 seconds apart since November 22 and about a minute apart before. One deviation is the usual spread of the three-minute average, about a point and a half for a game total. November 17 is measured against itself; every later slate uses only the slates before it. The last row is the older rule applied only where it is switched off, to test that choice. It is not in the record.</p>
         <div class="sheet" id="ladder-sheet">
           <table class="first-wraps drop-46">
             <thead><tr><th>Rule</th><th class="r">Signals</th><th class="r">Won–lost</th><th class="r">Win rate</th><th class="r">Units</th><th class="r">Open</th></tr></thead>
@@ -460,7 +467,7 @@
 
       <div class="block" id="ideas-block" hidden>
         <h3>Ideas under test</h3>
-        <p class="note">Each row is the signal with one thing changed, run on the same readings. None of them is in the record. An idea earns its way into the rule by holding up here over a few hundred signals, not over one night.</p>
+        <p class="note">Each row is the older rule with one thing changed, run on the same readings. None of them is in the record. An idea earns its way into the rule by holding up here over a few hundred signals, not over one night.</p>
         <div class="sheet">
           <table class="first-wraps drop-46">
             <thead><tr><th>Idea</th><th class="r">Signals</th><th class="r">Won–lost</th><th class="r">Win rate</th><th class="r">Units</th><th class="r">Open</th></tr></thead>
@@ -513,7 +520,7 @@
 </footer>
 
 <script src="vendor/d3.v7.9.2.min.js"></script>
-<script type="module" src="js/app.js?v=61"></script>
+<script type="module" src="js/app.js?v=62"></script>
 <script>
   // If the app has not started after ten seconds, say so instead of sitting on "Loading".
   setTimeout(function () {
