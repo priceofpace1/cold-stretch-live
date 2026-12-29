@@ -9,6 +9,8 @@ name: inbox
 # relay every fifteen seconds for about five and a half hours and then starts the next run itself, the way the recorder
 # does. The schedule, the watchdog and the recorder's own handovers are only there to start it again if a run dies;
 # while one is running, any other waits its turn and at most one waits.
+#
+# Because it is always up, it also keeps the recorder running (push/keep.py), which the same late schedules cannot.
 on:
   schedule:
     - cron: '*/5 * * * *'
@@ -18,7 +20,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/inbox-check', 'push/inbox.py', '.github/workflows/inbox.yml']
+    paths: ['.github/inbox-check', 'push/inbox.py', 'push/keep.py', '.github/workflows/inbox.yml']
 
 permissions:
   contents: write
@@ -43,13 +45,22 @@ jobs:
           key: push-key-v1
           fail-on-cache-miss: true
       - name: Read the inbox
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # In a clone of its own, so it never touches the files the inbox commits. Its output goes to a file: a
+          # background program holding this step's output would keep the step open.
+          if git clone -q --depth 1 "https://github.com/${{ github.repository }}.git" "$RUNNER_TEMP/keep"; then
+            python3 "$RUNNER_TEMP/keep/push/keep.py" > "$RUNNER_TEMP/keep.log" 2>&1 < /dev/null &
+            KEEP=$!
+          fi
           python3 -m pip install --quiet --break-system-packages "pywebpush==2.5.0"
           git config --global user.name "cbb-recorder"
           git config --global user.email "actions@users.noreply.github.com"
           mkdir -p "$RUNNER_TEMP/inbox"
           if git fetch -q --depth 1 origin inbox-state 2>/dev/null; then git show FETCH_HEAD:state.json > "$RUNNER_TEMP/inbox/state.json" || true; fi
           python3 push/inbox.py --key .push --state "$RUNNER_TEMP/inbox/state.json" --watch 19800 --every 15 ${{ github.event_name == 'push' && '--ping' || '' }} | tee "$RUNNER_TEMP/inbox/run.log"
+          if [ -n "${KEEP:-}" ]; then kill "$KEEP" 2>/dev/null || true; echo 'recorder checks:'; tail -n 80 "$RUNNER_TEMP/keep.log" || true; fi
       - name: Hand over
         if: always()
         env:

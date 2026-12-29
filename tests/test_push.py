@@ -91,4 +91,20 @@ class Delivery(unittest.TestCase):
                 self.assertEqual(json.loads(plain)['title'], 'Over 140.5 at −120: Niagara at Maine')
         finally: srv.shutdown()
 
+class Keep(unittest.TestCase):
+    """The check that starts the recorder when GitHub's schedule does not."""
+    def test_it_starts_a_missing_recorder_and_replaces_only_one_that_has_been_dead_a_while(self):
+        import keep
+        gone, up, waiting = 'stale 8 live, 0 about to start, last save 580 minutes ago', [{'status': 'in_progress'}], [{'status': 'queued'}]
+        self.assertEqual(keep.decide(gone, [], 0), ('start', 0))
+        self.assertEqual(keep.decide('stale 0 live, 3 about to start, nothing saved for this slate', [], 0)[0], 'start', 'before the first tip too')
+        for said in ('ok 8 live, 0 about to start, last save 60 seconds ago', 'idle no game is on or about to start', 'unknown scoreboard not read: timed out'):
+            self.assertEqual(keep.decide(said, [], 3), (None, 0), said)
+        self.assertEqual(keep.decide(gone, None, 2), (None, 0), 'runs that could not be read are no evidence')
+        self.assertEqual(keep.decide(gone, waiting, 3), (None, 0), 'one is on its way')
+        self.assertEqual(keep.decide('stale 0 live, 3 about to start, nothing saved for this slate', up, 3), (None, 0), 'a recorder waiting for the first tip has nothing to save yet')
+        stuck, acts = 0, []
+        for _ in range(keep.STUCK): act, stuck = keep.decide(gone, up, stuck); acts.append(act)
+        self.assertEqual(acts, [None] * (keep.STUCK - 1) + ['restart'])
+
 if __name__ == '__main__': unittest.main()
