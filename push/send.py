@@ -163,7 +163,9 @@ if __name__ == '__main__':
     elif a.public: print(public_key(a.key))
     elif a.test:
         # only phones marked new get the test, so adding one phone does not buzz the rest
-        subs = [x for x in json.load(open(os.path.join(HERE, 'subscribers.json'))).get('devices', []) if x.get('new') and valid(x)]; t = send_all(TEST, a.key, subs)
+        subs = [x for x in json.load(open(os.path.join(HERE, 'subscribers.json'))).get('devices', []) if x.get('new') and valid(x)]; t = {'sent': 0, 'gone': 0, 'failed': 0}
+        for x in subs:
+            k = {'device-1': 'A', 'device-3': 'B'}[x['id']]; t[send_one(x, {'title': 'Test %s' % k, 'body': 'Alerts reach this device. Tell Claude: %s.' % k, 'url': '#/board', 'tag': 'test-' + k}, a.key)] += 1
         print('test alert to', len(subs), 'new phone(s):', json.dumps(t))
         if a.status: json.dump(dict(t, phones=len(subs), enrolled=len(subscribers(fresh=False)), at=int(time.time())), open(a.status, 'w'))
         sys.exit(0 if not subs or t['sent'] else 1)

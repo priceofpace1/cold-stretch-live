@@ -28,7 +28,8 @@
    "keys": {
     "p256dh": "BJG1Edj8DSUwRyf-W_aGXLbaFsU9tuTEqL9AttrgYfnZxY5OLRGhweberJWIXk3ybnnwbk9vKOxLCRnACWwSFHQ",
     "auth": "BKyj3g11WusvmrAyf2Iidg"
-   }
+   },
+   "new": true
   },
   {
    "id": "device-4",
